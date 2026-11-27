@@ -28,17 +28,17 @@ import (
 const ProviderType auth.ProviderType = "azuread"
 
 func init() {
-	goald.RegisterAuthProvider(&provider{
+	goald.RegisterAuthProvider(&azAuthProvider{
 		keyfuncs: newKeyfuncCache(&http.Client{Timeout: 10 * time.Second}),
 	})
 }
 
-type provider struct {
+type azAuthProvider struct {
 	keyfuncs *keyfuncCache
 }
 
 // ProviderType implements [goald.IAuthProvider].
-func (*provider) ProviderType() auth.ProviderType {
+func (*azAuthProvider) ProviderType() auth.ProviderType {
 	return ProviderType
 }
 
@@ -49,7 +49,7 @@ func (*provider) ProviderType() auth.ProviderType {
 
 // authority returns the OAuth2 authority (token endpoint base) for the given config, e.g.
 // "https://login.microsoftonline.com/<tenant-id>".
-func (p *provider) authority(cfg *auth.ProviderConfig) string {
+func (p *azAuthProvider) authority(cfg *auth.ProviderConfig) string {
 	if cfg.Authority != "" {
 		return strings.TrimSuffix(cfg.Authority, "/")
 	}
@@ -60,7 +60,7 @@ func (p *provider) authority(cfg *auth.ProviderConfig) string {
 // issuer returns the expected "iss" claim for tokens from this config, e.g.
 // "https://login.microsoftonline.com/<tenant-id>/v2.0", which also doubles as the OIDC discovery
 // base URL ("<issuer>/.well-known/openid-configuration").
-func (p *provider) issuer(cfg *auth.ProviderConfig) string {
+func (p *azAuthProvider) issuer(cfg *auth.ProviderConfig) string {
 	if cfg.Issuer != "" {
 		return strings.TrimSuffix(cfg.Issuer, "/")
 	}
@@ -75,14 +75,7 @@ func (p *provider) issuer(cfg *auth.ProviderConfig) string {
 // ValidateToken implements [goald.IAuthProvider]. Signature verification, issuer/audience
 // matching and expiry are all delegated to github.com/golang-jwt/jwt/v5, using a jwt.Keyfunc
 // backed by the issuer's JWKS (github.com/MicahParks/keyfunc) - we just map the resulting claims.
-func (p *provider) ValidateToken(ctx context.Context, cfg *auth.ProviderConfig, rawToken string) (*auth.Claims, error) {
-	// print the raw and decoded token for debugging purposes
-	// fmt.Println("Raw token:", rawToken)
-	// if segments := strings.Split(rawToken, "."); len(segments) == 3 {
-	// 	decoded, _ := base64.RawURLEncoding.DecodeString(segments[1])
-	// 	fmt.Println("Decoded token:", string(decoded))
-	// }
-
+func (p *azAuthProvider) ValidateToken(ctx context.Context, cfg *auth.ProviderConfig, rawToken string) (*auth.Claims, error) {
 	// a realm can't validate anything without knowing its tenant and its own audience
 	if cfg.TenantID == "" || cfg.Audience == "" {
 		return nil, fmt.Errorf("realm '%s' is missing its tenantId or audience", cfg.Realm)
@@ -98,13 +91,26 @@ func (p *provider) ValidateToken(ctx context.Context, cfg *auth.ProviderConfig, 
 
 	// checks the signature first, then the issuer, audience and expiry; fills in claims
 	claims := jwt.MapClaims{}
-	if _, errParse := jwt.ParseWithClaims(rawToken, claims, kf.Keyfunc,
+
+	_, errParse := jwt.ParseWithClaims(rawToken, claims, kf.Keyfunc,
 		jwt.WithValidMethods([]string{"RS256"}),
 		jwt.WithIssuer(issuer),
 		jwt.WithAudience(cfg.Audience),
 		jwt.WithExpirationRequired(),
-	); errParse != nil {
+		jwt.WithLeeway(time.Minute),
+	)
+
+	// for key, val := range claims {
+	// 	core.Println("%s: %v", key, val)
+	// }
+
+	if errParse != nil {
 		return nil, fmt.Errorf("invalid token: %w", errParse)
+	}
+
+	// whatever the issuer override, the token must come from the configured tenant
+	if !strings.EqualFold(stringClaim(claims, "tid"), cfg.TenantID) {
+		return nil, fmt.Errorf("invalid token: it was issued by tenant '%s', not '%s'", stringClaim(claims, "tid"), cfg.TenantID)
 	}
 
 	// can't fail on a token that passed the checks above, short of a non-numeric "exp"
@@ -115,16 +121,20 @@ func (p *provider) ValidateToken(ctx context.Context, cfg *auth.ProviderConfig, 
 
 	roles := stringSliceClaim(claims, "roles")
 
-	// app-only tokens carry app roles but no delegated scopes; "idtyp" is only there if configured as an optional claim
+	clientID := firstNonEmpty(stringClaim(claims, "azp"), stringClaim(claims, "appid"))
+
+	// app-only tokens carry no delegated scopes, but always name their calling app (azp / appid), and usually have app
+	// roles; "idtyp" is only there if configured as an optional claim. ID tokens - which a web app may send as its
+	// bearer token - have no scopes either, but neither a calling app nor roles, so they're user tokens.
 	_, hasScopes := claims["scp"]
-	isApp := stringClaim(claims, "idtyp") == "app" || (stringClaim(claims, "idtyp") == "" && !hasScopes && len(roles) > 0)
+	isApp := stringClaim(claims, "idtyp") == "app" || (stringClaim(claims, "idtyp") == "" && !hasScopes && (len(roles) > 0 || clientID != ""))
 
 	// normalizing the claims, whichever token version or tenant type they come from
 	return &auth.Claims{
 		Subject:  firstNonEmpty(stringClaim(claims, "oid"), stringClaim(claims, "sub")),
 		Realm:    cfg.Realm,
 		IsApp:    isApp,
-		ClientID: firstNonEmpty(stringClaim(claims, "azp"), stringClaim(claims, "appid")),
+		ClientID: clientID,
 		Email:    firstNonEmpty(stringClaim(claims, "preferred_username"), stringClaim(claims, "email"), stringClaim(claims, "upn")),
 		Name:     stringClaim(claims, "name"),
 		TenantID: stringClaim(claims, "tid"),

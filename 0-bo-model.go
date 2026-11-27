@@ -6,7 +6,9 @@ package goald
 
 import (
 	"fmt"
+	"slices"
 	"sort"
+	"strings"
 
 	core "github.com/aldesgroup/corego"
 	"github.com/aldesgroup/goald/features/dbconn"
@@ -30,6 +32,7 @@ type IBusinessObjectModel interface {
 	SetAutoCRUD()                                          // to automatically start the generic CRUD endpoints for this business object model
 	SetMaxListSize(int)                                    // to set the maximum number of items that can be listed for this business object model
 	SetListLoadingConfig(loadingConfig ILoadingConfig)     // to set the loading config suitable for loading lists of this business object type
+	SetSelfCreate()                                        // to indicate that instances of this model can be self-created (e.g., principals creating themselves)
 
 	// // access to generic properties (fields & relationships)
 	// ID() IField
@@ -39,7 +42,7 @@ type IBusinessObjectModel interface {
 	isAbstract() bool
 	isPersistedHere() bool
 	isNotPersisted() bool
-	getDB() *DB
+	getInDB() *DB
 	isPersisted() bool
 	getTableName(withSchema bool) string
 	getDescription() string
@@ -59,6 +62,7 @@ type IBusinessObjectModel interface {
 	getIdField() *BigIntField
 	getMaxListSize() int
 	getNaturalName() string
+	canSelfCreate() bool
 
 	// utils
 	getPersistedProperties() []IBusinessObjectProperty
@@ -68,6 +72,7 @@ type IBusinessObjectModel interface {
 
 	// technical stuff
 	resolve() IBusinessObjectModel
+	finalize() IBusinessObjectModel
 	getType() reflection.GoaldType
 
 	// this makes each model aware of its source, and capable of instantiating new business objects of its type
@@ -108,10 +113,13 @@ type businessObjectModel struct {
 	maxListSize                      int                                  // the maximum number of items that can be listed for this business object model
 	listLoadingConfig                ILoadingConfig                       // the loading config suitable for loading lists of this business object type
 	naturalName                      string                               // the natural name of the business object model, used for display purposes
+	selfCreate                       bool                                 // if true, then instances of this model can be self-created (e.g., principals creating themselves)
 }
 
-const BoFieldID = "ID"       // the name of the ID field, which is a special case in Goald
-const boFieldPreID = "preID" // the name of the row ID field, which is a special case in Goald
+const BoFieldID = "ID"                   // the name of the ID field, which is a special case in Goald
+const boFieldPreID = "preID"             // the name of the row ID field, which is a special case in Goald
+const boFieldCreatedByID = "CreatedByID" // the name of the field holding the ID of the principal who created a business object
+const boFieldCreatorKind = "CreatorKind" // the name of the field holding the kind of the principal who created a business object
 
 func NewBusinessObjectModel() IBusinessObjectModel {
 	model := &businessObjectModel{
@@ -122,12 +130,20 @@ func NewBusinessObjectModel() IBusinessObjectModel {
 	// adding the generic fields
 	model.idField = AddBigIntField(model, "BusinessObject", BoFieldID, false)
 	preIDField := AddIntField(model, "BusinessObject", boFieldPreID, false)
+	statusField := AddEnumField(model, "BusinessObject", "Status", false, "goald.BoStatus")
 	creationField := AddDateField(model, "BusinessObject", "Creation", false)
+	createdByIDField := AddBigIntField(model, "BusinessObject", boFieldCreatedByID, false)
+	creatorKindField := AddEnumField(model, "BusinessObject", boFieldCreatorKind, false, "goald.PrincipalKind")
 	AddDateField(model, "BusinessObject", "Modification", false)
+	AddBigIntField(model, "BusinessObject", "ModifiedByID", false)
+	AddEnumField(model, "BusinessObject", "ModifierKind", false, "goald.PrincipalKind")
 
 	// some tweaking
 	preIDField.setTechnical()
+	statusField.SetRequiredInDb()
 	creationField.SetRequiredInDb()
+	createdByIDField.SetRequiredInDb()
+	creatorKindField.SetRequiredInDb()
 
 	return model
 }
@@ -189,6 +205,10 @@ func (boModel *businessObjectModel) SetListLoadingConfig(loadingConfig ILoadingC
 	boModel.listLoadingConfig = loadingConfig
 }
 
+func (boModel *businessObjectModel) SetSelfCreate() {
+	boModel.selfCreate = true
+}
+
 // ------------------------------------------------------------------------------------------------
 // Generic implementation with private methods
 // ------------------------------------------------------------------------------------------------
@@ -209,7 +229,7 @@ func (boModel *businessObjectModel) isNotPersisted() bool {
 	return boModel.inNoDB
 }
 
-func (boModel *businessObjectModel) getDB() *DB {
+func (boModel *businessObjectModel) getInDB() *DB {
 	return boModel.db
 }
 
@@ -325,6 +345,10 @@ func (boModel *businessObjectModel) getNaturalName() string {
 	return boModel.naturalName
 }
 
+func (boModel *businessObjectModel) canSelfCreate() bool {
+	return boModel.selfCreate
+}
+
 // ------------------------------------------------------------------------------------------------
 // Technical stuff
 // ------------------------------------------------------------------------------------------------
@@ -375,6 +399,23 @@ func (boModel *businessObjectModel) resolve() IBusinessObjectModel {
 
 					// importing the configuration of the super model's property
 					boModel.importConfig(parentRel, rel)
+
+					// a polymorphic relationship only knows the backref declared on the abstract parent model, which has
+					// no table: so a concrete model inheriting such a backref (a plain FK column on its own table) must
+					// make itself known as a backref too, which is how the polymorphic side finds its actual targets.
+					// Example:
+					// - the User#Profiles relationship persistency is done indirectly thanks to a backref declared on a
+					//  parent abstract model for user profiles; so the concrete model must register itself through a backref.
+					// The commented log line below can show something like this:
+					// - Adding backref 'MyAppProfile.User (BaseUserProfile)' for polymorphic relationship: User.Profiles (User)
+
+					if !boModel.isAbstract() && rel.needsColumn() {
+						for _, backRef := range rel.backRefSlice {
+							if backRef.IsPolymorphic() {
+								backRef.addToBackRefs(rel)
+							}
+						}
+					}
 				}
 			}
 		}
@@ -383,6 +424,16 @@ func (boModel *businessObjectModel) resolve() IBusinessObjectModel {
 
 		// tagging this model as resolved
 		boModel.resolved = true
+	}
+
+	return boModel
+}
+
+func (boModel *businessObjectModel) finalize() IBusinessObjectModel {
+	for _, rel := range boModel.getRelationships() {
+		slices.SortFunc(rel.backRefSlice, func(a, b *Relationship) int {
+			return strings.Compare(string(a.getKey()), string(b.getKey()))
+		})
 	}
 
 	return boModel

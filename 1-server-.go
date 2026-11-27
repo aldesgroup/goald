@@ -76,10 +76,15 @@ func NewServer() ServerContext {
 		boModel.resolve()
 	}
 
+	// doing some finalization once the resolution is done
+	for _, boModel := range modelRegistry.items {
+		boModel.finalize()
+	}
+
 	// resolving all the DBs, i.e. knowing their type and configuration, which come from the config file
 	for _, dbConfig := range serverConfig.base().DBServers {
 		for _, dbSchema := range dbConfig.Schemas {
-			server.resolveDbSchema(dbSchema) // ==> no config for Goald !!!!
+			server.resolveDbSchema(dbSchema)
 		}
 	}
 
@@ -215,39 +220,3 @@ func (thisServer *server) handleFor(ep iEndpoint) httprouter.Handle {
 		thisServer.ServeEndpoint(ep, w, req, params)
 	}
 }
-
-// ------------------------------------------------------------------------------------------------
-// Making the server a Business Logic context
-// ------------------------------------------------------------------------------------------------
-
-// var _ BloContext = (*server)(nil)
-
-// // BeginTransaction implements [ServerContext].
-// func (thisServer *server) BeginTransaction(model IBusinessObjectModel) (bool, error) {
-// 	panic("unimplemented")
-// }
-
-// // EndTransaction implements [ServerContext].
-// func (thisServer *server) EndTransaction(err error) error {
-// 	panic("unimplemented")
-// }
-
-// // IsTransactionStarted implements [ServerContext].
-// func (thisServer *server) IsTransactionStarted() bool {
-// 	panic("unimplemented")
-// }
-
-// // DaoFor implements [BloContext].
-// func (thisServer *server) daoFor(modelName utils.ModelName) IBusinessObjectDAO {
-// 	panic("unimplemented")
-// }
-
-// // bObjCache implements [BloContext].
-// func (thisServer *server) bObjCache() *BObjCache {
-// 	panic("unimplemented")
-// }
-
-// // GetCurrentUser implements [BloContext] - there is no authenticated caller at the server/startup level.
-// func (thisServer *server) GetCurrentUser() IUser {
-// 	return nil
-// }

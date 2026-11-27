@@ -4,6 +4,7 @@ package accessmgt
 import (
 	"github.com/aldesgroup/corego"
 	"github.com/aldesgroup/goald"
+	"github.com/aldesgroup/goald/features/auth"
 	"github.com/aldesgroup/goald/features/utils"
 )
 
@@ -36,29 +37,68 @@ func CachedOrNewUser(cache *goald.BObjCache, id goald.BObjID) *User {
 }
 
 // ------------------------------------------------------------------------------------------------
-// Cloning
+// Duplication
 // ------------------------------------------------------------------------------------------------
 
-// getting the name of the model for a User, without using reflection
-func (bo *User) Clone(withFields, withRelationships bool) goald.IBusinessObject {
-	clone := &User{}
-	clone.ID = bo.ID
-
-	if withFields {
-		clone.Creation = bo.Creation
-		clone.Email = bo.Email
-		clone.ExternalID = bo.ExternalID
-		clone.FirstName = bo.FirstName
-		clone.LastName = bo.LastName
-		clone.Modification = bo.Modification
-		clone.UserStatus = bo.UserStatus
+func (bo *User) Duplicate(mode goald.DuplicationMode, keepIDs bool, optCache ...*goald.BObjCache) goald.IBusinessObject {
+	cache := goald.GetDuplicationCache(mode, optCache...)
+	if cache != nil {
+		if cachedUser := cache.Get("User", bo.ID); cachedUser != nil {
+			return cachedUser
+		}
 	}
 
-	if withRelationships {
+	clone := &User{}
+	clone.ID = bo.ID
+	clone.Mdl = bo.Mdl
+	clone.Loaded = bo.Loaded
+
+	if cache != nil {
+		cache.Set(clone)
+	}
+
+	if !keepIDs {
+		clone.ID = 0
+	}
+
+	if mode == goald.DuplicationModeBARE {
+		return clone
+	}
+
+	clone.CreatedByID = bo.CreatedByID
+	clone.Creation = bo.Creation
+	clone.CreatorKind = bo.CreatorKind
+	clone.Email = bo.Email
+	clone.FirstName = bo.FirstName
+	clone.FullName = bo.FullName
+	clone.LastName = bo.LastName
+	clone.Modification = bo.Modification
+	clone.ModifiedByID = bo.ModifiedByID
+	clone.ModifierKind = bo.ModifierKind
+	clone.PrincipalLevel = bo.PrincipalLevel
+	clone.PrincipalStatus = bo.PrincipalStatus
+	clone.Realm = bo.Realm
+	clone.Status = bo.Status
+	clone.UniqueAuthID = bo.UniqueAuthID
+
+	if mode == goald.DuplicationModeONLYxFIELDS {
+		return clone
+	}
+
+	if mode == goald.DuplicationModeKEEPxSAMExRELATIONSHIPS {
 		clone.MemberOf = bo.MemberOf
 		clone.Permissions = bo.Permissions
 		clone.Profiles = bo.Profiles
+		return clone
 	}
+
+	if mode != goald.DuplicationModeDUPLICATExRELATIONSHIPS {
+		core.PanicMsg("Unhandle duplication mode: %s", mode)
+	}
+
+	clone.MemberOf = goald.DuplicateSlice(bo.MemberOf, mode, keepIDs, cache)
+	clone.Permissions = goald.DuplicateSlice(bo.Permissions, mode, keepIDs, cache)
+	clone.Profiles = goald.DuplicateSlice(bo.Profiles, mode, keepIDs, cache)
 
 	return clone
 }
@@ -79,22 +119,38 @@ func (bo *User) GetModelName() utils.ModelName {
 // getting a property's value as a string, without using reflection
 func (bo *User) GetValueAsString(propertyName string) string {
 	switch propertyName {
+	case "CreatedByID":
+		return core.Int64ToString(int64(bo.CreatedByID))
 	case "Creation":
 		return core.DateToString(bo.Creation)
+	case "CreatorKind":
+		return core.IntToString(bo.CreatorKind.Val())
 	case "Email":
 		return bo.Email
-	case "ExternalID":
-		return bo.ExternalID
 	case "FirstName":
 		return bo.FirstName
+	case "FullName":
+		return bo.FullName
 	case "ID":
 		return core.Int64ToString(int64(bo.ID))
 	case "LastName":
 		return bo.LastName
 	case "Modification":
 		return core.DateToString(bo.Modification)
-	case "UserStatus":
-		return core.IntToString(bo.UserStatus.Val())
+	case "ModifiedByID":
+		return core.Int64ToString(int64(bo.ModifiedByID))
+	case "ModifierKind":
+		return core.IntToString(bo.ModifierKind.Val())
+	case "PrincipalLevel":
+		return core.IntToString(bo.PrincipalLevel.Val())
+	case "PrincipalStatus":
+		return core.IntToString(bo.PrincipalStatus.Val())
+	case "Realm":
+		return string(bo.Realm)
+	case "Status":
+		return core.IntToString(bo.Status.Val())
+	case "UniqueAuthID":
+		return bo.UniqueAuthID
 	default:
 		return "unknown property: " + propertyName
 	}
@@ -103,23 +159,43 @@ func (bo *User) GetValueAsString(propertyName string) string {
 // setting a property's value with a given string value, without using reflection
 func (bo *User) SetValueAsString(propertyName string, valueAsString string) error {
 	switch propertyName {
+	case "CreatedByID":
+		bo.CreatedByID = goald.BObjID(core.StringToInt64(valueAsString, "CreatedByID"))
 	case "Creation":
 		bo.Creation = core.StringToDate(valueAsString, "Creation")
+	case "CreatorKind":
+		bo.CreatorKind = goald.PrincipalKind(core.StringToInt(valueAsString, "CreatorKind"))
+		core.PanicMsgIf(bo.CreatorKind.String() == "", "Could not set 'CreatorKind' to %s since it's not a listed value", valueAsString)
 	case "Email":
 		bo.Email = valueAsString
-	case "ExternalID":
-		bo.ExternalID = valueAsString
 	case "FirstName":
 		bo.FirstName = valueAsString
+	case "FullName":
+		bo.FullName = valueAsString
 	case "ID":
 		bo.ID = goald.BObjID(core.StringToInt64(valueAsString, "ID"))
 	case "LastName":
 		bo.LastName = valueAsString
 	case "Modification":
 		bo.Modification = core.StringToDate(valueAsString, "Modification")
-	case "UserStatus":
-		bo.UserStatus = goald.UserStatus(core.StringToInt(valueAsString, "UserStatus"))
-		core.PanicMsgIf(bo.UserStatus.String() == "", "Could not set 'UserStatus' to %s since it's not a listed value", valueAsString)
+	case "ModifiedByID":
+		bo.ModifiedByID = goald.BObjID(core.StringToInt64(valueAsString, "ModifiedByID"))
+	case "ModifierKind":
+		bo.ModifierKind = goald.PrincipalKind(core.StringToInt(valueAsString, "ModifierKind"))
+		core.PanicMsgIf(bo.ModifierKind.String() == "", "Could not set 'ModifierKind' to %s since it's not a listed value", valueAsString)
+	case "PrincipalLevel":
+		bo.PrincipalLevel = goald.PrincipalLevel(core.StringToInt(valueAsString, "PrincipalLevel"))
+		core.PanicMsgIf(bo.PrincipalLevel.String() == "", "Could not set 'PrincipalLevel' to %s since it's not a listed value", valueAsString)
+	case "PrincipalStatus":
+		bo.PrincipalStatus = goald.PrincipalStatus(core.StringToInt(valueAsString, "PrincipalStatus"))
+		core.PanicMsgIf(bo.PrincipalStatus.String() == "", "Could not set 'PrincipalStatus' to %s since it's not a listed value", valueAsString)
+	case "Realm":
+		bo.Realm = auth.Realm(valueAsString)
+	case "Status":
+		bo.Status = goald.BoStatus(core.StringToInt(valueAsString, "Status"))
+		core.PanicMsgIf(bo.Status.String() == "", "Could not set 'Status' to %s since it's not a listed value", valueAsString)
+	case "UniqueAuthID":
+		bo.UniqueAuthID = valueAsString
 	}
 
 	return goald.Error("[SetValueAsString] Unknown property: %T.%s", bo, propertyName)
@@ -129,7 +205,7 @@ func (bo *User) SetValueAsString(propertyName string, valueAsString string) erro
 // Explicit relationship access
 // ------------------------------------------------------------------------------------------------
 
-func (bo *User) AddAndReturnMemberOf(added goald.IUserGroup) goald.IUserGroup {
+func (bo *User) AddAndReturnMemberOf(added goald.IPrincipalGroup) goald.IPrincipalGroup {
 	bo.MemberOf = append(bo.MemberOf, added)
 	return added
 }
@@ -166,9 +242,9 @@ func (bo *User) SetRelationshipValue(relationshipName string, value goald.IBusin
 func (bo *User) AddRelationshipValue(relationshipName string, value goald.IBusinessObject) error {
 	switch relationshipName {
 	case "MemberOf":
-		targetValue, ok := value.(goald.IUserGroup)
+		targetValue, ok := value.(goald.IPrincipalGroup)
 		if !ok {
-			return goald.Error("Expected a value of type 'goald.IUserGroup' for 'User.MemberOf', got %T", value)
+			return goald.Error("Expected a value of type 'goald.IPrincipalGroup' for 'User.MemberOf', got %T", value)
 		}
 		bo.MemberOf = append(bo.MemberOf, targetValue)
 		return nil
@@ -195,7 +271,7 @@ func (bo *User) AddRelationshipValue(relationshipName string, value goald.IBusin
 func (bo *User) ClearRelationshipValue(relationshipName string) error {
 	switch relationshipName {
 	case "MemberOf":
-		bo.MemberOf = []goald.IUserGroup{}
+		bo.MemberOf = []goald.IPrincipalGroup{}
 		return nil
 	case "Permissions":
 		bo.Permissions = []goald.IPermission{}
@@ -255,14 +331,14 @@ func (bo *User) GetMultipleRelationshipValue(relationshipName string) ([]goald.I
 
 // checking a business object's general validity, without using reflection
 func (bo *User) IsModelValid() error {
+	if _, isLegitValue := bo.CreatorKind.Values()[bo.CreatorKind.Val()]; !isLegitValue {
+		return goald.Error("Invalid value '%d' for 'User.CreatorKind'", bo.CreatorKind.Val())
+	}
 	if bo.Email == "" {
 		return goald.Error("'Email' is mandatory and must have a non-zero value")
 	}
 	if err := goald.CheckStringSize(bo.Email, 64, 0); err != nil {
 		return goald.ErrorC(err, "Invalid value for 'Email'")
-	}
-	if err := goald.CheckStringSize(bo.ExternalID, 64, 0); err != nil {
-		return goald.ErrorC(err, "Invalid value for 'ExternalID'")
 	}
 	if bo.FirstName == "" {
 		return goald.Error("'FirstName' is mandatory and must have a non-zero value")
@@ -273,11 +349,32 @@ func (bo *User) IsModelValid() error {
 	if bo.LastName == "" {
 		return goald.Error("'LastName' is mandatory and must have a non-zero value")
 	}
-	if err := goald.CheckStringSize(bo.LastName, 26, 0); err != nil {
+	if err := goald.CheckStringSize(bo.LastName, 32, 0); err != nil {
 		return goald.ErrorC(err, "Invalid value for 'LastName'")
 	}
-	if _, isLegitValue := bo.UserStatus.Values()[bo.UserStatus.Val()]; !isLegitValue {
-		return goald.Error("Invalid value '%d' for 'User.UserStatus'", bo.UserStatus.Val())
+	if _, isLegitValue := bo.ModifierKind.Values()[bo.ModifierKind.Val()]; !isLegitValue {
+		return goald.Error("Invalid value '%d' for 'User.ModifierKind'", bo.ModifierKind.Val())
+	}
+	if _, isLegitValue := bo.PrincipalLevel.Values()[bo.PrincipalLevel.Val()]; !isLegitValue {
+		return goald.Error("Invalid value '%d' for 'User.PrincipalLevel'", bo.PrincipalLevel.Val())
+	}
+	if _, isLegitValue := bo.PrincipalStatus.Values()[bo.PrincipalStatus.Val()]; !isLegitValue {
+		return goald.Error("Invalid value '%d' for 'User.PrincipalStatus'", bo.PrincipalStatus.Val())
+	}
+	if bo.Realm == "" {
+		return goald.Error("'Realm' is mandatory and must have a non-zero value")
+	}
+	if err := goald.CheckStringSize(bo.Realm, 24, 0); err != nil {
+		return goald.ErrorC(err, "Invalid value for 'Realm'")
+	}
+	if _, isLegitValue := bo.Status.Values()[bo.Status.Val()]; !isLegitValue {
+		return goald.Error("Invalid value '%d' for 'User.Status'", bo.Status.Val())
+	}
+	if bo.UniqueAuthID == "" {
+		return goald.Error("'UniqueAuthID' is mandatory and must have a non-zero value")
+	}
+	if err := goald.CheckStringSize(bo.UniqueAuthID, 64, 0); err != nil {
+		return goald.ErrorC(err, "Invalid value for 'UniqueAuthID'")
 	}
 
 	return nil

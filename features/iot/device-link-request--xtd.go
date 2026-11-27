@@ -37,30 +37,73 @@ func CachedOrNewDeviceLinkRequest(cache *goald.BObjCache, id goald.BObjID) *Devi
 }
 
 // ------------------------------------------------------------------------------------------------
-// Cloning
+// Duplication
 // ------------------------------------------------------------------------------------------------
 
-// getting the name of the model for a DeviceLinkRequest, without using reflection
-func (bo *DeviceLinkRequest) Clone(withFields, withRelationships bool) goald.IBusinessObject {
-	clone := &DeviceLinkRequest{}
-	clone.ID = bo.ID
-
-	if withFields {
-		clone.Creation = bo.Creation
-		clone.Model = bo.Model
-		clone.Modification = bo.Modification
-		clone.Serial = bo.Serial
-		clone.UserFullName = bo.UserFullName
-		clone.UserID = bo.UserID
-		clone.VerificationCode = bo.VerificationCode
+func (bo *DeviceLinkRequest) Duplicate(mode goald.DuplicationMode, keepIDs bool, optCache ...*goald.BObjCache) goald.IBusinessObject {
+	cache := goald.GetDuplicationCache(mode, optCache...)
+	if cache != nil {
+		if cachedDeviceLinkRequest := cache.Get("DeviceLinkRequest", bo.ID); cachedDeviceLinkRequest != nil {
+			return cachedDeviceLinkRequest
+		}
 	}
 
-	if withRelationships {
+	clone := &DeviceLinkRequest{}
+	clone.ID = bo.ID
+	clone.Mdl = bo.Mdl
+	clone.Loaded = bo.Loaded
+
+	if cache != nil {
+		cache.Set(clone)
+	}
+
+	if !keepIDs {
+		clone.ID = 0
+	}
+
+	if mode == goald.DuplicationModeBARE {
+		return clone
+	}
+
+	clone.CreatedByID = bo.CreatedByID
+	clone.Creation = bo.Creation
+	clone.CreatorKind = bo.CreatorKind
+	clone.Model = bo.Model
+	clone.Modification = bo.Modification
+	clone.ModifiedByID = bo.ModifiedByID
+	clone.ModifierKind = bo.ModifierKind
+	clone.Serial = bo.Serial
+	clone.Status = bo.Status
+	clone.UserFullName = bo.UserFullName
+	clone.UserID = bo.UserID
+	clone.VerificationCode = bo.VerificationCode
+
+	if mode == goald.DuplicationModeONLYxFIELDS {
+		return clone
+	}
+
+	if mode == goald.DuplicationModeKEEPxSAMExRELATIONSHIPS {
 		clone.ENTranslation = bo.ENTranslation
 		clone.ForWho = bo.ForWho
 		clone.MainContact = bo.MainContact
 		clone.Users = bo.Users
+		return clone
 	}
+
+	if mode != goald.DuplicationModeDUPLICATExRELATIONSHIPS {
+		core.PanicMsg("Unhandle duplication mode: %s", mode)
+	}
+
+	if bo.ENTranslation != nil {
+		clone.ENTranslation = bo.ENTranslation.Duplicate(mode, keepIDs, cache).(*i18n.Translation)
+	}
+	if bo.ForWho != nil {
+		clone.ForWho = bo.ForWho.Duplicate(mode, keepIDs, cache).(goald.IUser)
+	}
+	if bo.MainContact != nil {
+		clone.MainContact = bo.MainContact.Duplicate(mode, keepIDs, cache).(goald.IUser)
+	}
+	clone.Users = goald.DuplicateSlice(bo.Users, mode, keepIDs, cache)
 
 	return clone
 }
@@ -81,16 +124,26 @@ func (bo *DeviceLinkRequest) GetModelName() utils.ModelName {
 // getting a property's value as a string, without using reflection
 func (bo *DeviceLinkRequest) GetValueAsString(propertyName string) string {
 	switch propertyName {
+	case "CreatedByID":
+		return core.Int64ToString(int64(bo.CreatedByID))
 	case "Creation":
 		return core.DateToString(bo.Creation)
+	case "CreatorKind":
+		return core.IntToString(bo.CreatorKind.Val())
 	case "ID":
 		return core.Int64ToString(int64(bo.ID))
 	case "Model":
 		return bo.Model
 	case "Modification":
 		return core.DateToString(bo.Modification)
+	case "ModifiedByID":
+		return core.Int64ToString(int64(bo.ModifiedByID))
+	case "ModifierKind":
+		return core.IntToString(bo.ModifierKind.Val())
 	case "Serial":
 		return bo.Serial
+	case "Status":
+		return core.IntToString(bo.Status.Val())
 	case "UserFullName":
 		return bo.UserFullName
 	case "UserID":
@@ -105,16 +158,29 @@ func (bo *DeviceLinkRequest) GetValueAsString(propertyName string) string {
 // setting a property's value with a given string value, without using reflection
 func (bo *DeviceLinkRequest) SetValueAsString(propertyName string, valueAsString string) error {
 	switch propertyName {
+	case "CreatedByID":
+		bo.CreatedByID = goald.BObjID(core.StringToInt64(valueAsString, "CreatedByID"))
 	case "Creation":
 		bo.Creation = core.StringToDate(valueAsString, "Creation")
+	case "CreatorKind":
+		bo.CreatorKind = goald.PrincipalKind(core.StringToInt(valueAsString, "CreatorKind"))
+		core.PanicMsgIf(bo.CreatorKind.String() == "", "Could not set 'CreatorKind' to %s since it's not a listed value", valueAsString)
 	case "ID":
 		bo.ID = goald.BObjID(core.StringToInt64(valueAsString, "ID"))
 	case "Model":
 		bo.Model = valueAsString
 	case "Modification":
 		bo.Modification = core.StringToDate(valueAsString, "Modification")
+	case "ModifiedByID":
+		bo.ModifiedByID = goald.BObjID(core.StringToInt64(valueAsString, "ModifiedByID"))
+	case "ModifierKind":
+		bo.ModifierKind = goald.PrincipalKind(core.StringToInt(valueAsString, "ModifierKind"))
+		core.PanicMsgIf(bo.ModifierKind.String() == "", "Could not set 'ModifierKind' to %s since it's not a listed value", valueAsString)
 	case "Serial":
 		bo.Serial = valueAsString
+	case "Status":
+		bo.Status = goald.BoStatus(core.StringToInt(valueAsString, "Status"))
+		core.PanicMsgIf(bo.Status.String() == "", "Could not set 'Status' to %s since it's not a listed value", valueAsString)
 	case "UserFullName":
 		bo.UserFullName = valueAsString
 	case "UserID":
@@ -260,7 +326,7 @@ func (bo *DeviceLinkRequest) IsModelValid() error {
 	if bo.ForWho.GetID() <= 0 {
 		return goald.Error("'ForWho' must reference an existing, persisted business object")
 	}
-	if !core.InSlice([]string{}, string(bo.ForWho.GetModelName())) {
+	if !core.InSlice([]string{"User"}, string(bo.ForWho.GetModelName())) {
 		return goald.Error("Invalid target model for 'ForWho'")
 	}
 	if len(bo.Users) == 0 {
@@ -270,15 +336,24 @@ func (bo *DeviceLinkRequest) IsModelValid() error {
 		if target.GetID() <= 0 {
 			return goald.Error("'Users' must reference an existing, persisted business object")
 		}
-		if !core.InSlice([]string{}, string(target.GetModelName())) {
+		if !core.InSlice([]string{"User"}, string(target.GetModelName())) {
 			return goald.Error("Invalid target model for 'Users'")
 		}
+	}
+	if _, isLegitValue := bo.CreatorKind.Values()[bo.CreatorKind.Val()]; !isLegitValue {
+		return goald.Error("Invalid value '%d' for 'DeviceLinkRequest.CreatorKind'", bo.CreatorKind.Val())
 	}
 	if bo.Model == "" {
 		return goald.Error("'Model' is mandatory and must have a non-zero value")
 	}
+	if _, isLegitValue := bo.ModifierKind.Values()[bo.ModifierKind.Val()]; !isLegitValue {
+		return goald.Error("Invalid value '%d' for 'DeviceLinkRequest.ModifierKind'", bo.ModifierKind.Val())
+	}
 	if bo.Serial == "" {
 		return goald.Error("'Serial' is mandatory and must have a non-zero value")
+	}
+	if _, isLegitValue := bo.Status.Values()[bo.Status.Val()]; !isLegitValue {
+		return goald.Error("Invalid value '%d' for 'DeviceLinkRequest.Status'", bo.Status.Val())
 	}
 
 	return nil

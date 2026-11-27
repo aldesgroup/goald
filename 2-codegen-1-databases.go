@@ -5,7 +5,6 @@ package goald
 
 import (
 	"fmt"
-	"path"
 	"strings"
 	"time"
 
@@ -75,15 +74,67 @@ func (thisServer *server) generateDatabasesList(srcdir string) {
 	core.WriteToFile(content, srcdir, includePATH, dbFOLDERNAME, dbFILE)
 	thisServer.Info(fmt.Sprintf("DB list generated in %s", time.Since(start)))
 
-	// preparing 1 folder for each DB type
+	// preparing 1 folder for each DB type, with an index file giving access to the DB schema names
 	for _, dbType := range thisServer.getAllDbTypes() {
-		if !core.DirExists(srcdir, includePATH, dbFOLDERNAME, string(dbType)) {
-			dbTypeDir := core.EnsureDir(srcdir, includePATH, dbFOLDERNAME, string(dbType))
-			core.WriteStringToFile(path.Join(dbTypeDir, "index.go"), `// Generated file, do not edit!
-			package %s
-			`, dbType)
+		dbTypeDir := core.EnsureDir(srcdir, includePATH, dbFOLDERNAME, string(dbType))
+		core.WriteToFile(thisServer.getDbTypeIndexContent(dbType), dbTypeDir, "index.go")
+	}
+}
+
+const dbTypeINDEXxHEADER = `// Generated file, do not edit!
+package %s
+`
+
+const dbTypeINDEXxSCHEMAS = `
+import (
+	"sync"
+
+	"github.com/aldesgroup/goald"
+)
+
+// The actual names of the DB schemas, resolved once and shared by all the DAOs of this package.
+var (
+%[1]s	schemaNamesOnce sync.Once
+)
+
+// to be called by any DAO before using one of the variables above
+func resolveSchemaNames() {
+	schemaNamesOnce.Do(func() {
+%[2]s	})
+}
+`
+
+// the name of the package-level variable holding the actual name of the DB schema a DB is attached to, in the DAO packages;
+// a DB declared as an alias of a schema leads to that schema's variable
+func getSchemaVar(db *DB) string {
+	return "schema" + core.ToPascal(string(db.schema.Name))
+}
+
+// builds the content of the index file of the DAO package for a given DB type
+func (thisServer *server) getDbTypeIndexContent(dbType dbconn.DatabaseType) string {
+	// listing the DB schemas of this type; aliases are not listed, since they're just other names for these schemas
+	schemaNames := map[dbconn.DbSchemaName]bool{}
+	for _, dbConfig := range thisServer.config.base().DBServers {
+		if dbConfig.Type == dbType {
+			for _, schemaConfig := range dbConfig.Schemas {
+				schemaNames[schemaConfig.Name] = true
+			}
 		}
 	}
+
+	content := fmt.Sprintf(dbTypeINDEXxHEADER, dbType)
+	if len(schemaNames) == 0 {
+		return content
+	}
+
+	var declarations, resolutions string
+	for _, schemaName := range core.GetSortedKeys(schemaNames) {
+		varName := "schema" + core.ToPascal(string(schemaName))
+		declarations += fmt.Sprintf("\t%s string\n", varName)
+		resolutions += fmt.Sprintf("\t\t%s = string(goald.GetDB(\"%s\").Name())\n", varName, schemaName)
+	}
+
+	return content + fmt.Sprintf(dbTypeINDEXxSCHEMAS, declarations, resolutions)
 }
 
 func (thisServer *server) getAllDbTypes() []dbconn.DatabaseType {

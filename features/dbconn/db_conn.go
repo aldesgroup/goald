@@ -30,6 +30,7 @@ const (
 
 type DbSchemaConfig struct {
 	Name    DbSchemaName
+	Main    bool // indicates if this is the main schema for querying the database; only one schema should have this set to true
 	User    DbUserName
 	Pass    string
 	Access  map[DbUserName]schemaAccessType // access to this schema for other users (user -> access type)

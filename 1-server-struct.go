@@ -23,12 +23,21 @@ type server struct {
 	config          IServerConfig                        // keeping tracks of the server's configuration
 	router          *r.Router                            // the HTTP router used to handle the incoming requests
 	reqCount        atomic.Int64                         // the number of requests handled by this server instance since its startup
+	mainDB          *DB                                  // the main database connection used by the server, mainly used for applicative querying
 	authProviders   map[auth.Realm]*resolvedAuthProvider // the configured authentication providers, by realm; empty when authentication isn't configured
 }
 
 // Implementing the interface AppContext
 func (thisServer *server) CustomConfig() ICustomConfig {
 	return thisServer.config.CustomConfig()
+}
+
+// Implementing the interface AppContext
+func (thisServer *server) getMainDB() *DB {
+	if thisServer.mainDB == nil {
+		core.Println("mainDB is nil")
+	}
+	return thisServer.mainDB
 }
 
 // Shortcut; true if the 'EnvType' config item is "LOCAL"

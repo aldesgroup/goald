@@ -32,7 +32,7 @@ func (baseDAO *BusinessObjectDAO) ExecSearch(ctx *SearchContext) (result []IBusi
 
 	// handling pagination: page size and page number
 	pageSize := ctx.QueryValues.getPageSize()
-	maxListSize := baseDAO.getModel().getMaxListSize()
+	maxListSize := modelFor(baseDAO.getModelName(), true).getMaxListSize()
 	if pageSize > maxListSize {
 		return nil, Error("The requested page size (%d) exceeds the max allowed list size for this resource (%d)", pageSize, maxListSize)
 	}

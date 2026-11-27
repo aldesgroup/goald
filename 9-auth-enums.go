@@ -3,6 +3,8 @@
 // ------------------------------------------------------------------------------------------------
 package goald
 
+import "github.com/aldesgroup/goald/features/utils"
+
 // ------------------------------------------------------------------------------------------------
 // the type of a permission
 // ------------------------------------------------------------------------------------------------
@@ -38,37 +40,111 @@ func (thisProperty PermissionType) Values() map[int]string {
 }
 
 // ------------------------------------------------------------------------------------------------
-// the status of a user or a user profile
+// the kind of a principal, i.e. of an entity that can act on the system
 // ------------------------------------------------------------------------------------------------
 
-type UserStatus int
+type PrincipalKind int
 
 const (
-	UserStatusINACTIVE    UserStatus = 0
-	UserStatusACTIVE      UserStatus = 2
-	UserStatusTOxCONFIRM  UserStatus = 1
-	UserStatusTOxVALIDATE UserStatus = -1
-	UserStatusSUSPENDED   UserStatus = -2
+	PrincipalKindUNKNOWN PrincipalKind = 0
+	PrincipalKindUSER    PrincipalKind = 1 // a physical user
 )
 
-var userStatuses = map[int]string{
-	int(UserStatusINACTIVE):    "inactive",
-	int(UserStatusACTIVE):      "active",
-	int(UserStatusTOxCONFIRM):  "to confirm",
-	int(UserStatusTOxVALIDATE): "to validate",
-	int(UserStatusSUSPENDED):   "suspended",
+var principalKinds = map[int]string{
+	int(PrincipalKindUNKNOWN): "unknown",
+	int(PrincipalKindUSER):    "user",
 }
 
-func (thisProperty UserStatus) String() string {
-	return userStatuses[int(thisProperty)]
+func (thisProperty PrincipalKind) String() string {
+	return principalKinds[int(thisProperty)]
 }
 
 // Val helps implement the IEnum interface
-func (thisProperty UserStatus) Val() int {
+func (thisProperty PrincipalKind) Val() int {
 	return int(thisProperty)
 }
 
 // Values helps implement the IEnum interface
-func (thisProperty UserStatus) Values() map[int]string {
-	return userStatuses
+func (thisProperty PrincipalKind) Values() map[int]string {
+	return principalKinds
+}
+
+// principalKindToModel tells which business object model implements each kind of principal
+var principalKindToModel = map[PrincipalKind]utils.ModelName{}
+
+// ------------------------------------------------------------------------------------------------
+// the status of a user or a user profile
+// ------------------------------------------------------------------------------------------------
+
+type PrincipalStatus int
+
+const (
+	PrincipalStatusINACTIVE    PrincipalStatus = 0
+	PrincipalStatusTOxCONFIRM  PrincipalStatus = 1
+	PrincipalStatusACTIVE      PrincipalStatus = 2
+	PrincipalStatusTOxVALIDATE PrincipalStatus = -1
+	PrincipalStatusSUSPENDED   PrincipalStatus = -2
+)
+
+var principalStatuses = map[int]string{
+	int(PrincipalStatusINACTIVE):    "inactive",
+	int(PrincipalStatusTOxCONFIRM):  "to confirm",
+	int(PrincipalStatusACTIVE):      "active",
+	int(PrincipalStatusTOxVALIDATE): "to validate",
+	int(PrincipalStatusSUSPENDED):   "suspended",
+}
+
+var principalStatusesALLOWED = []PrincipalStatus{
+	PrincipalStatusACTIVE,
+	PrincipalStatusTOxCONFIRM,
+}
+
+func (thisProperty PrincipalStatus) String() string {
+	return principalStatuses[int(thisProperty)]
+}
+
+// Val helps implement the IEnum interface
+func (thisProperty PrincipalStatus) Val() int {
+	return int(thisProperty)
+}
+
+// Values helps implement the IEnum interface
+func (thisProperty PrincipalStatus) Values() map[int]string {
+	return principalStatuses
+}
+
+// ------------------------------------------------------------------------------------------------
+// the level of a user
+// ------------------------------------------------------------------------------------------------
+
+type PrincipalLevel int
+
+const (
+	PrincipalLevelNORMAL PrincipalLevel = 0
+	PrincipalLevelSUPER  PrincipalLevel = 5
+	PrincipalLevelADMIN  PrincipalLevel = 9
+)
+
+var PrincipalLevels = map[int]string{
+	int(PrincipalLevelNORMAL): "normal",
+	int(PrincipalLevelSUPER):  "super",
+	int(PrincipalLevelADMIN):  "admin",
+}
+
+func (thisProperty PrincipalLevel) String() string {
+	return PrincipalLevels[int(thisProperty)]
+}
+
+// Val helps implement the IEnum interface
+func (thisProperty PrincipalLevel) Val() int {
+	return int(thisProperty)
+}
+
+// Values helps implement the IEnum interface
+func (thisProperty PrincipalLevel) Values() map[int]string {
+	return PrincipalLevels
+}
+
+func (thisProperty PrincipalLevel) IsAdmin() bool {
+	return thisProperty == PrincipalLevelADMIN
 }

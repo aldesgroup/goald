@@ -10,7 +10,6 @@ import (
 	core "github.com/aldesgroup/corego"
 	"github.com/aldesgroup/goald/features/dbconn"
 	"github.com/aldesgroup/goald/features/logging"
-	_ "github.com/microsoft/go-mssqldb"
 )
 
 // ------------------------------------------------------------------------------------------------
@@ -179,6 +178,15 @@ func (thisServer *server) resolveDbSchema(dbSchema *dbconn.DbSchemaConfig) {
 	db.schema = dbSchema
 	db.get = getDbAdapter(dbSchema.DbServer.Type)
 	db.is = db.get
+
+	// if this DB schema is the 'main' one, associate it with the server's mainDB field
+	if dbSchema.Main {
+		if thisServer.mainDB == nil {
+			thisServer.mainDB = db
+		} else {
+			core.PanicMsg("There cannot be more than one 'main' DB schema")
+		}
+	}
 
 	// same for the aliases of this DB schema
 	for _, alias := range dbSchema.Aliases {

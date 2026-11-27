@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
 	"slices"
 	"sort"
 	"strings"
@@ -167,6 +168,11 @@ func (thisServer *server) authenticateRequest(req *http.Request) (*auth.Claims, 
 	rawToken := strings.TrimSpace(strings.TrimPrefix(authHeader, bearerPrefix))
 	if rawToken == "" {
 		return nil, Error("Empty bearer token")
+	}
+
+	// to be able to debug locally without the browser
+	if thisServer.IsLocal() {
+		core.PanicIfErr(os.WriteFile("/api/tmp/token", []byte(rawToken), 0600))
 	}
 
 	var lastErr error

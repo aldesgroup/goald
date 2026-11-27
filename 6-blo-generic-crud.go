@@ -130,9 +130,12 @@ func doCreateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, model IB
 		// setting some tracking info
 		bObj.setPreID(i + 1) // used later on for DB ID consolidation
 		bObj.setCreation(core.Now())
-		// // bObj.SetCreatedByID(biContext.GetCurrentUser().GetID())
-		// // bObj.SetCreatedBy(biContext.GetCurrentUser().GetLabel())
-		// // bObj.Set__BOBJ__Status(__BOBJ__StatusCREATED)
+		bObj.setStatus(BoStatusCREATED)
+
+		// no current principal means no known creator, which is only legit for a principal being created
+		if principal := bloCtx.GetCurrentPrincipal(); principal != nil {
+			bObj.setCreatedBy(principal.GetID(), principal.GetKind())
+		}
 
 		// adding the business object to the interface slice
 		iBObjs[i] = bObj
@@ -144,7 +147,7 @@ func doCreateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, model IB
 	// executing the insert request, which should result in all the BOs getting an ID
 	rowToIDMap, errCreate := dao.ExecCreateQuery(iBObjs...)
 	if errCreate != nil {
-		return ErrorC(errCreate, "Error while performing insert query for '%s'", dao.getModel().GetName())
+		return ErrorC(errCreate, "Error while performing insert query for '%s'", dao.getModelName())
 	}
 
 	// consolidating the DB IDs back into the business objects
@@ -154,7 +157,7 @@ func doCreateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, model IB
 
 	// so far, we've just handle the entities' properties and persisted single links; let's now handle the multiple links
 	if errLinks := dao.ExecCreateLinksQueries(iBObjs...); errLinks != nil {
-		return ErrorC(errLinks, "Error while performing insert links for '%s'", dao.getModel().GetName())
+		return ErrorC(errLinks, "Error while performing insert links for '%s'", dao.getModelName())
 	}
 
 	// TODO inserting all the links that waited for the current entity to be inserted in DB before getting inserted themselves
@@ -252,7 +255,7 @@ func ReadBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, loadingConf 
 
 		// calling the right DAO method
 		if errRead := dao.ExecReadQuery(bObjIDs, bloCtx.bObjCache()); errRead != nil {
-			return ErrorC(errRead, "Error while performing read query for '%s'", dao.getModel().GetName())
+			return ErrorC(errRead, "Error while performing read query for '%s'", dao.getModelName())
 		}
 
 		// checking if all the business objects were read
@@ -274,6 +277,11 @@ func ReadBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, loadingConf 
 
 // afterLoad performs some actions on the business objects after reading them
 func afterLoad[BOTYPE IBusinessObject](bloCtx BloContext, loadingConf ILoadingConfig, bObjs ...BOTYPE) error {
+	// now, loading some relationships, if the loading config requires it
+	if err := ReadRelationships(bloCtx, loadingConf, bObjs...); err != nil {
+		return ErrorC(err, "Could not read business objects' relationships")
+	}
+
 	// we check that this entity can be read, given the context, and maybe do some changes
 	for _, bObj := range bObjs {
 		if err := bObj.CheckAndChangeAfterRead(bloCtx); err != nil {
@@ -281,18 +289,17 @@ func afterLoad[BOTYPE IBusinessObject](bloCtx BloContext, loadingConf ILoadingCo
 		}
 	}
 
-	// now, loading some relationships, if the loading config requires it
-	if err := ReadRelationships(bloCtx, loadingConf, bObjs...); err != nil {
-		return ErrorC(err, "Could not read business objects' relationships")
-	}
-
 	return nil
 }
 
 // ReadRelationships reads the relationships of the given business objects, according to the given loading configuration
 func ReadRelationships[BOTYPE IBusinessObject](bloCtx BloContext, loadingConf ILoadingConfig, bObjs ...BOTYPE) error {
-	// logObjs(bloCtx, bObjs, "Reading relationships with loading config: %s", loadingConf.ToString())
+	// no loading config, so nothing to do
+	if loadingConf == nil {
+		return nil
+	}
 
+	// we got some relationships to load, according to the loading configuration
 	if len(loadingConf.getRelationshipsToLoad()) > 0 {
 		// first, caching the business objects, whilst computing the IDs mapped by their model
 		allBObjIDs := bloCtx.bObjCache().AddAndGetIDs(bObjs)
@@ -410,13 +417,8 @@ func doUpdateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, model IB
 		return nil
 	}
 
-	// // we cannot update anything if we do not know who's doing it
-	// if bloCtx.GetCurrentUser() == nil {
-	// 	return NewErr("Could not update entity '%s' since the current user is unknown", ToEntityFullReference(updated))
-	// }
-
 	// preparing to retrieve the current versions of the BOs from the DB
-	bObjsInDB, loadingConf, err := cloneBOsWithLoading(model, bObjs)
+	bObjsInDB, loadingConf, err := duplicateBOsWithLoading(model, bObjs)
 	if err != nil {
 		return err
 	}
@@ -441,6 +443,7 @@ func doUpdateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, model IB
 
 		// we make sure the updated entity bears the right technical info, to avoid corruption from the outside
 		updated.setCreation(instore.GetCreation())
+		updated.setCreatedBy(instore.GetCreatedByID(), instore.GetCreatorKind())
 
 		// can we update this entity ? does it need any changes before the update ?
 		if err := updated.CheckAndChangeBeforeUpdate(bloCtx, instore); err != nil {
@@ -458,10 +461,9 @@ func doUpdateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, model IB
 		}
 
 		// updating some tracking info
-		// updated.SetModifiedByID(biContext.GetCurrentUser().GetID())
-		// updated.SetModifiedBy(biContext.GetCurrentUser().GetLabel())
 		updated.setModification(core.Now())
-		// updated.SetEntityStatus(EntityStatusUPDATED)
+		updated.setStatus(BoStatusUPDATED)
+		updated.setModifiedBy(bloCtx.GetCurrentPrincipal().GetID(), bloCtx.GetCurrentPrincipal().GetKind())
 
 		// // updating the hash, if required
 		// if updated.IsHashed() {
@@ -600,7 +602,7 @@ func CreateOrGet(bloCtx BloContext, bObj IBusinessObject, query IQuery, values I
 	}
 
 	// any other error should be returned as is
-	bloCtx.Error(false, "Failed to create a new "+modelName+": %v", errCreate)
+	bloCtx.Error(false, "Failed to create a new "+modelName+": %s", errCreate.Error())
 	return nil, errCreate
 }
 
@@ -726,7 +728,7 @@ func CreateOrGet(bloCtx BloContext, bObj IBusinessObject, query IQuery, values I
 // 	// executing the upsert request, which should result in all the BOs getting an ID
 // 	rowToUpsertedMap, errUpsert := dao.ExecUpsertQuery(conflictColumns, iBObjs...)
 // 	if errUpsert != nil {
-// 		return ErrorC(errUpsert, "Error while performing upsert query for '%s'", dao.getModel().GetName())
+// 		return ErrorC(errUpsert, "Error while performing upsert query for '%s'", dao.getModelName())
 // 	}
 
 // 	// consolidating what the DB holds back into the business objects

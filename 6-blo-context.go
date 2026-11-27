@@ -17,7 +17,8 @@ type BloContext interface {
 	EndTransaction(err error) error                            // ends the current transaction if it was started by this BloContext, and commits or rollbacks depending on the given error
 	daoFor(modelName utils.ModelName) IBusinessObjectDAO       // returns a new DAO from a given business object
 	bObjCache() *BObjCache                                     // returns a cache of business objects associated with this context
-	GetCurrentUser() IUser                                     // returns the authenticated caller for this context, or nil if there is none (public endpoint, or auth not configured)
+	wipeBObjCache()                                            // resets the business object cache associated with this context
+	GetCurrentPrincipal() IPrincipal                           // returns the authenticated caller for this context, or nil if there is none (public endpoint, or auth not configured)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -25,6 +26,7 @@ type BloContext interface {
 // ------------------------------------------------------------------------------------------------
 
 type baseBloContextImpl struct {
+	*server                       // a Business LOgic context is a little bit of the server, providing access to server-level resources
 	currentTx          *sql.Tx    // the transaction currently bearing all the changes that we want to bring to the DB
 	currentTxClientsNb int        // the current number of "clients" currently relyong on the current transaction
 	currentTxFailed    bool       // true if one of the clients of the current transaction has failed, so that it must be rolled back
@@ -34,6 +36,10 @@ type baseBloContextImpl struct {
 
 // BeginTransaction implements [BloContext].
 func (baseBloCtx *baseBloContextImpl) BeginTransaction(model IBusinessObjectModel) (newTxStarted bool, err error) {
+	if baseBloCtx.server == nil {
+		return false, Error("Server reference is nil in the BLO context")
+	}
+
 	// not messing around with concurrent routines
 	baseBloCtx.mx.Lock()
 	defer baseBloCtx.mx.Unlock()
@@ -44,7 +50,7 @@ func (baseBloCtx *baseBloContextImpl) BeginTransaction(model IBusinessObjectMode
 	// we create a new transaction only if there is none yet
 	if baseBloCtx.currentTx == nil {
 		// let's start a transaction at the DB level
-		baseBloCtx.currentTx, err = model.getDB().do.Begin()
+		baseBloCtx.currentTx, err = baseBloCtx.getMainDB().do.Begin()
 
 		// handling a potential error
 		if err != nil {
@@ -124,6 +130,21 @@ func (baseBloCtx *baseBloContextImpl) bObjCache() *BObjCache {
 	return baseBloCtx.boCache
 }
 
+// wipeBObjCache implements [BloContext].
+func (baseBloCtx *baseBloContextImpl) wipeBObjCache() {
+	baseBloCtx.boCache = nil
+}
+
+// daoFor implements [BloContext].
+func (baseBloCtx *baseBloContextImpl) daoFor(modelName utils.ModelName) IBusinessObjectDAO {
+	newDAO := newDaoFor(modelName)
+	newDAO.setLogger(baseBloCtx)
+	newDAO.setModelName(modelName)
+	newDAO.setMainDB(baseBloCtx.getMainDB())
+	newDAO.setTx(baseBloCtx.currentTx)
+	return newDAO
+}
+
 // ------------------------------------------------------------------------------------------------
 // BLO context associated with a HTTP request
 // ------------------------------------------------------------------------------------------------
@@ -132,7 +153,6 @@ func (baseBloCtx *baseBloContextImpl) bObjCache() *BObjCache {
 type httpBloContextImpl struct {
 	restContext         // inheriting the REST context
 	*baseBloContextImpl // making this a base business logic context at least
-	// *httpRequestContext // wrapping one of the server's children handling 1 request
 }
 
 // type check
@@ -141,19 +161,9 @@ var _ BloContext = (*httpBloContextImpl)(nil)
 // constructors
 func newHttpBloContextFromWebCtx(thisWebCtx *webContextImpl) *httpBloContextImpl {
 	return &httpBloContextImpl{
-		restContext: thisWebCtx,
-		// httpRequestContext: thisWebCtx.httpRequestContext,
-		baseBloContextImpl: &baseBloContextImpl{},
+		restContext:        thisWebCtx,
+		baseBloContextImpl: &baseBloContextImpl{server: thisWebCtx.server},
 	}
-}
-
-// daoFor implements [BloContext].
-func (httpBloCtx *httpBloContextImpl) daoFor(modelName utils.ModelName) IBusinessObjectDAO {
-	newDAO := newDaoFor(modelName)
-	newDAO.setLogger(httpBloCtx)
-	newDAO.setModel(modelFor(modelName, true))
-	newDAO.setTx(httpBloCtx.currentTx)
-	return newDAO
 }
 
 // ------------------------------------------------------------------------------------------------

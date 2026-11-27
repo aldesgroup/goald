@@ -59,8 +59,11 @@ type iEndpoint interface {
 	isCalledFromNativeApp() bool
 	trimBodyLoggingTo() int
 	getGroup() *EndpointGroup
-	isPublic() bool                // if true, this endpoint can be called without authentication
 	getOutputListLen(list any) int // the number of elements in a returned object list, whatever its concrete []ResourceType is
+	isPublic() bool                // if true, this endpoint can be called without authentication
+	isPermitted() bool             // if true, the current user is allowed to call this endpoint
+	isAdminOnly() bool             // if true, this endpoint can only be called by admin users
+	SetAdminOnly()                 // marks this endpoint as admin-only
 	returnOne(webCtx WebContext) (any, hstatus.Code, string)
 	returnMany(webCtx WebContext) (any, hstatus.Code, string)
 	returnOneForOne(webCtx WebContext, input any) (any, hstatus.Code, string)
@@ -91,6 +94,8 @@ type endpoint[ResourceType IBusinessObject] struct {
 	logBodyFirstCharsNb    int                  // if > 0, we're logging only the n-th first chars of the body, not it's entirety
 	group                  *EndpointGroup       // if not empty, this is the name of the group this endpoint belongs to, which can be used for documentation or other purposes
 	public                 bool                 // if true, this endpoint can be called without authentication (e.g. a login endpoint)
+	permitted              bool                 // if true, the current user is allowed to call this endpoint without explicit permissions
+	adminOnly              bool                 // if true, then only admin users can access this endpoint
 }
 
 func (ep *endpoint[ResourceType]) getMethod() string {
@@ -195,6 +200,14 @@ func (ep *endpoint[ResourceType]) getGroup() *EndpointGroup {
 
 func (ep *endpoint[ResourceType]) isPublic() bool {
 	return ep.public
+}
+
+func (ep *endpoint[ResourceType]) isPermitted() bool {
+	return ep.permitted
+}
+
+func (ep *endpoint[ResourceType]) isAdminOnly() bool {
+	return ep.adminOnly
 }
 
 func (ep *endpoint[ResourceType]) returnOne(webCtx WebContext) (any, hstatus.Code, string) {
@@ -333,6 +346,18 @@ func (thisEndpoint *endpoint[ResourceType]) SetPublic() *endpoint[ResourceType] 
 	thisEndpoint.public = true
 
 	return thisEndpoint
+}
+
+// Marks this endpoint as permitted for the current authenticated user
+func (thisEndpoint *endpoint[ResourceType]) SetPermitted() *endpoint[ResourceType] {
+	thisEndpoint.permitted = true
+
+	return thisEndpoint
+}
+
+// Limits this endpoint to admin users only
+func (thisEndpoint *endpoint[ResourceType]) SetAdminOnly() {
+	thisEndpoint.adminOnly = true
 }
 
 // ------------------------------------------------------------------------------------------------

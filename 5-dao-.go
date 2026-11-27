@@ -6,6 +6,7 @@ import (
 
 	core "github.com/aldesgroup/corego"
 	"github.com/aldesgroup/goald/features/logging"
+	"github.com/aldesgroup/goald/features/utils"
 )
 
 // ------------------------------------------------------------------------------------------------
@@ -14,13 +15,14 @@ import (
 
 type IBusinessObjectDAO interface {
 	// a DAO is a complete context that should allow to perform queries for a specific business object ModelName
-	logging.ILogger                      // being able to log from the DAO
-	setLogger(logger logging.ILogger)    // setting the logger to use for this DAO
-	getModel() IBusinessObjectModel      // the business object ModelName name this DAO is for
-	setModel(model IBusinessObjectModel) // setting the business object ModelName name this DAO is for
-	getTx() *sql.Tx                      // accessing the current transaction associated with this DAO
-	setTx(tx *sql.Tx)                    // setting the current transaction associated with this DAO
-	NewDAO() IBusinessObjectDAO          // returns a new DAO of the same type
+	logging.ILogger                   // being able to log from the DAO
+	setLogger(logger logging.ILogger) // setting the logger to use for this DAO
+	getModelName() utils.ModelName    // the name of the business object this DAO is for
+	setModelName(utils.ModelName)     // setting the business object ModelName name this DAO is for
+	setMainDB(db *DB)                 // setting the current database connection associated with this DAO
+	getTx() *sql.Tx                   // accessing the current transaction associated with this DAO
+	setTx(tx *sql.Tx)                 // setting the current transaction associated with this DAO
+	NewDAO() IBusinessObjectDAO       // returns a new DAO of the same type
 
 	// proxy functions to the DB object associated with this DAO
 	Query(m mask, query string, args ...any) (*sql.Rows, error) // proxying the DB.Query function
@@ -47,8 +49,9 @@ type IBusinessObjectDAO interface {
 
 type BusinessObjectDAO struct {
 	logging.ILogger
-	model IBusinessObjectModel
-	tx    *sql.Tx
+	modelName utils.ModelName
+	mainDb    *DB
+	tx        *sql.Tx
 }
 
 // NewDAO implements [IBusinessObjectDAO].
@@ -60,12 +63,12 @@ func (baseDAO *BusinessObjectDAO) setLogger(logger logging.ILogger) {
 	baseDAO.ILogger = logger
 }
 
-func (baseDAO *BusinessObjectDAO) getModel() IBusinessObjectModel {
-	return baseDAO.model
+func (baseDAO *BusinessObjectDAO) getModelName() utils.ModelName {
+	return baseDAO.modelName
 }
 
-func (baseDAO *BusinessObjectDAO) setModel(model IBusinessObjectModel) {
-	baseDAO.model = model
+func (baseDAO *BusinessObjectDAO) setModelName(modelName utils.ModelName) {
+	baseDAO.modelName = modelName
 }
 
 func (baseDAO *BusinessObjectDAO) getTx() *sql.Tx {
@@ -76,20 +79,24 @@ func (baseDAO *BusinessObjectDAO) setTx(tx *sql.Tx) {
 	baseDAO.tx = tx
 }
 
+func (baseDAO *BusinessObjectDAO) setMainDB(db *DB) {
+	baseDAO.mainDb = db
+}
+
 // ------------------------------------------------------------------------------------------------
 // Proxy functions
 // ------------------------------------------------------------------------------------------------
 
 func (baseDAO *BusinessObjectDAO) Query(m mask, query string, args ...any) (*sql.Rows, error) {
-	return baseDAO.model.getDB().query(baseDAO, baseDAO.tx, m, query, args...)
+	return baseDAO.mainDb.query(baseDAO, baseDAO.tx, m, query, args...)
 }
 
 func (baseDAO *BusinessObjectDAO) Exec(m mask, query string, args ...any) (sql.Result, error) {
-	return baseDAO.model.getDB().exec(baseDAO, baseDAO.tx, m, query, args...)
+	return baseDAO.mainDb.exec(baseDAO, baseDAO.tx, m, query, args...)
 }
 
 func (baseDAO *BusinessObjectDAO) QueryRow(m mask, query string, args ...any) *sql.Row {
-	return baseDAO.model.getDB().queryRow(baseDAO, baseDAO.tx, m, query, args...)
+	return baseDAO.mainDb.queryRow(baseDAO, baseDAO.tx, m, query, args...)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -145,7 +152,7 @@ func (baseDAO *BusinessObjectDAO) ExecSearchQuery(queryName queryName, values IS
 
 func (baseDAO *BusinessObjectDAO) HandleDbError(err error) error {
 	// using the DB adapter to parse the error, so that we can handle it in a DB-agnostic way
-	dbError, content := baseDAO.model.getDB().get.ParseDbError(err)
+	dbError, content := baseDAO.mainDb.get.ParseDbError(err)
 
 	switch dbError {
 

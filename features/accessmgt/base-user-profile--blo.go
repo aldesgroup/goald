@@ -1,6 +1,10 @@
 package accessmgt
 
-import "github.com/aldesgroup/goald"
+import (
+	core "github.com/aldesgroup/corego"
+	"github.com/aldesgroup/goald"
+	g "github.com/aldesgroup/goald"
+)
 
 // ----------------------------------------------------------------------------
 // Implementing IUserProfile
@@ -10,43 +14,65 @@ import "github.com/aldesgroup/goald"
 var _ goald.IUserProfile = (*BaseUserProfile)(nil)
 
 // GetUser implements [IUserProfile].
-func (b *BaseUserProfile) GetUser() goald.IUser {
-	return b.User
+func (thisProfile *BaseUserProfile) GetUser() goald.IUser {
+	return thisProfile.User
 }
 
 // GetProfileStatus implements [IUserProfile].
-func (b *BaseUserProfile) GetProfileStatus() goald.UserStatus {
-	return b.ProfileStatus
+func (thisProfile *BaseUserProfile) GetProfileStatus() goald.PrincipalStatus {
+	return thisProfile.ProfileStatus
 }
 
-// // ----------------------------------------------------------------------------
-// // Implementing IUser
-// // ----------------------------------------------------------------------------
+// SetProfileStatus implements [IUserProfile].
+func (thisProfile *BaseUserProfile) SetProfileStatus(status goald.PrincipalStatus) {
+	thisProfile.ProfileStatus = status
+}
 
-// // type check
-// var _ goald.IUser = (*BaseUserProfile)(nil)
+// GetCurrentProfileLoading implements [IUserProfile].
+func (thisProfile *BaseUserProfile) GetCurrentProfileLoading() goald.ILoadingConfig {
+	panic("unimplemented: this should be done for a concrete (i.e. non abstract) implementation of IUserProfile")
+}
 
-// // GetUniqueAuthID implements [IUser].
-// func (b *BaseUserProfile) GetUniqueAuthID() string {
-// 	return b.GetUser().GetUniqueAuthID()
-// }
+var profileStatusesALLOWED = []goald.PrincipalStatus{
+	goald.PrincipalStatusACTIVE,
+	goald.PrincipalStatusTOxCONFIRM,
+}
 
-// // GetUserStatus implements [IUserProfile].
-// func (b *BaseUserProfile) GetUserStatus() goald.UserStatus {
-// 	return b.GetUser().GetUserStatus()
-// }
+// CheckAccessAllowed implements [goald.IUserProfile].
+func (thisProfile *BaseUserProfile) CheckAccessAllowed(bloCtx goald.BloContext) (error, bool) {
+	// checking the current profile's status
+	if !core.InSlice(profileStatusesALLOWED, thisProfile.GetProfileStatus()) {
+		return goald.Error("User's current profile is not active"), false
+	}
 
-// // GetMemberships implements [IUser].
-// func (b *BaseUserProfile) GetMemberships() []goald.IUserGroup {
-// 	return b.GetUser().GetMemberships()
-// }
+	return nil, false
+}
 
-// // GetProfiles implements [IUser].
-// func (b *BaseUserProfile) GetProfiles() []goald.IUserProfile {
-// 	return b.GetUser().GetProfiles()
-// }
+// ----------------------------------------------------------------------------
+// Overriding generic lifecycle hooks
+// ----------------------------------------------------------------------------
 
-// // GetUserStatus implements [IUser].
-// func (b *BaseUserProfile) GetPermissions() []goald.IPermission {
-// 	return b.GetUser().GetPermissions()
-// }
+func (thisProfile *BaseUserProfile) ChangeBeforeInsert(bloCtx g.BloContext) error {
+	// TODO see later the business rules for this
+	// for now, the default behaviour is to make the profile active
+	thisProfile.SetProfileStatus(goald.PrincipalStatusACTIVE)
+
+	return nil
+}
+
+func (thisProfile BaseUserProfile) CheckAndChangeBeforeUpdate(bloCtx goald.BloContext, instore goald.IBusinessObject) error {
+	// casting
+	profileInDB := instore.(goald.IUserProfile)
+
+	// the user should not change during an update
+	if thisProfile.GetUser() == nil || thisProfile.GetUser().GetID() != profileInDB.GetUser().GetID() {
+		return goald.Error("User cannot be changed for an existing profile")
+	}
+
+	// the profile status should not change during an update, unless the current user is an admin (for now)
+	if !bloCtx.GetCurrentPrincipal().GetPrincipalLevel().IsAdmin() && thisProfile.GetProfileStatus() != profileInDB.GetProfileStatus() {
+		return goald.Error("Profile status cannot be changed by a non-admin user")
+	}
+
+	return nil
+}

@@ -4,6 +4,7 @@
 package goald
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 
@@ -12,10 +13,9 @@ import (
 )
 
 var (
-	typeBUSINESSxOBJECT     = reflection.TypeOf((*BusinessObject)(nil), true)
-	typeSEARCHxPARAMxVALUES = reflection.TypeOf((*SearchParamValues)(nil), true)
-	typeIxBUSINESSxOBJECT   = reflection.TypeOf((*IBusinessObject)(nil), true)
-	typeIxENUM              = reflection.TypeOf((*IEnum)(nil), true)
+	typeBUSINESSxOBJECT   = reflection.TypeOf((*BusinessObject)(nil), true)
+	typeIxBUSINESSxOBJECT = reflection.TypeOf((*IBusinessObject)(nil), true)
+	typeIxENUM            = reflection.TypeOf((*IEnum)(nil), true)
 )
 
 // ------------------------------------------------------------------------------------------------
@@ -192,4 +192,16 @@ func DiffBusinessObjectSlices[BOTYPE IBusinessObject](before, after []BOTYPE, us
 	}
 
 	return added, removed
+}
+
+// ------------------------------------------------------------------------------------------------
+// Some printing utils, for debugging purposes mainly
+// ------------------------------------------------------------------------------------------------
+
+func MustJson(bo IBusinessObject) string {
+	bytes, err := json.MarshalIndent(bo, "", "  ")
+	if err != nil {
+		panic(err)
+	}
+	return string(bytes)
 }

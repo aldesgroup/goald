@@ -36,26 +36,60 @@ func CachedOrNewTranslation(cache *goald.BObjCache, id goald.BObjID) *Translatio
 }
 
 // ------------------------------------------------------------------------------------------------
-// Cloning
+// Duplication
 // ------------------------------------------------------------------------------------------------
 
-// getting the name of the model for a Translation, without using reflection
-func (bo *Translation) Clone(withFields, withRelationships bool) goald.IBusinessObject {
+func (bo *Translation) Duplicate(mode goald.DuplicationMode, keepIDs bool, optCache ...*goald.BObjCache) goald.IBusinessObject {
+	cache := goald.GetDuplicationCache(mode, optCache...)
+	if cache != nil {
+		if cachedTranslation := cache.Get("Translation", bo.ID); cachedTranslation != nil {
+			return cachedTranslation
+		}
+	}
+
 	clone := &Translation{}
 	clone.ID = bo.ID
+	clone.Mdl = bo.Mdl
+	clone.Loaded = bo.Loaded
 
-	if withFields {
-		clone.Creation = bo.Creation
-		clone.Key = bo.Key
-		clone.Lang = bo.Lang
-		clone.Modification = bo.Modification
-		clone.Namespace = bo.Namespace
-		clone.Value = bo.Value
+	if cache != nil {
+		cache.Set(clone)
 	}
 
-	if withRelationships {
-
+	if !keepIDs {
+		clone.ID = 0
 	}
+
+	if mode == goald.DuplicationModeBARE {
+		return clone
+	}
+
+	clone.CreatedByID = bo.CreatedByID
+	clone.Creation = bo.Creation
+	clone.CreatorKind = bo.CreatorKind
+	clone.Key = bo.Key
+	clone.Lang = bo.Lang
+	clone.Modification = bo.Modification
+	clone.ModifiedByID = bo.ModifiedByID
+	clone.ModifierKind = bo.ModifierKind
+	clone.Namespace = bo.Namespace
+	clone.Status = bo.Status
+	clone.Value = bo.Value
+
+	if mode == goald.DuplicationModeONLYxFIELDS {
+		return clone
+	}
+
+	if mode == goald.DuplicationModeKEEPxSAMExRELATIONSHIPS {
+
+		return clone
+	}
+
+	if mode != goald.DuplicationModeDUPLICATExRELATIONSHIPS {
+		core.PanicMsg("Unhandle duplication mode: %s", mode)
+	}
+
+
 
 	return clone
 }
@@ -76,8 +110,12 @@ func (bo *Translation) GetModelName() utils.ModelName {
 // getting a property's value as a string, without using reflection
 func (bo *Translation) GetValueAsString(propertyName string) string {
 	switch propertyName {
+	case "CreatedByID":
+		return core.Int64ToString(int64(bo.CreatedByID))
 	case "Creation":
 		return core.DateToString(bo.Creation)
+	case "CreatorKind":
+		return core.IntToString(bo.CreatorKind.Val())
 	case "ID":
 		return core.Int64ToString(int64(bo.ID))
 	case "Key":
@@ -86,8 +124,14 @@ func (bo *Translation) GetValueAsString(propertyName string) string {
 		return bo.Lang
 	case "Modification":
 		return core.DateToString(bo.Modification)
+	case "ModifiedByID":
+		return core.Int64ToString(int64(bo.ModifiedByID))
+	case "ModifierKind":
+		return core.IntToString(bo.ModifierKind.Val())
 	case "Namespace":
 		return bo.Namespace
+	case "Status":
+		return core.IntToString(bo.Status.Val())
 	case "Value":
 		return bo.Value
 	default:
@@ -98,8 +142,13 @@ func (bo *Translation) GetValueAsString(propertyName string) string {
 // setting a property's value with a given string value, without using reflection
 func (bo *Translation) SetValueAsString(propertyName string, valueAsString string) error {
 	switch propertyName {
+	case "CreatedByID":
+		bo.CreatedByID = goald.BObjID(core.StringToInt64(valueAsString, "CreatedByID"))
 	case "Creation":
 		bo.Creation = core.StringToDate(valueAsString, "Creation")
+	case "CreatorKind":
+		bo.CreatorKind = goald.PrincipalKind(core.StringToInt(valueAsString, "CreatorKind"))
+		core.PanicMsgIf(bo.CreatorKind.String() == "", "Could not set 'CreatorKind' to %s since it's not a listed value", valueAsString)
 	case "ID":
 		bo.ID = goald.BObjID(core.StringToInt64(valueAsString, "ID"))
 	case "Key":
@@ -108,8 +157,16 @@ func (bo *Translation) SetValueAsString(propertyName string, valueAsString strin
 		bo.Lang = valueAsString
 	case "Modification":
 		bo.Modification = core.StringToDate(valueAsString, "Modification")
+	case "ModifiedByID":
+		bo.ModifiedByID = goald.BObjID(core.StringToInt64(valueAsString, "ModifiedByID"))
+	case "ModifierKind":
+		bo.ModifierKind = goald.PrincipalKind(core.StringToInt(valueAsString, "ModifierKind"))
+		core.PanicMsgIf(bo.ModifierKind.String() == "", "Could not set 'ModifierKind' to %s since it's not a listed value", valueAsString)
 	case "Namespace":
 		bo.Namespace = valueAsString
+	case "Status":
+		bo.Status = goald.BoStatus(core.StringToInt(valueAsString, "Status"))
+		core.PanicMsgIf(bo.Status.String() == "", "Could not set 'Status' to %s since it's not a listed value", valueAsString)
 	case "Value":
 		bo.Value = valueAsString
 	}
@@ -182,8 +239,17 @@ func (bo *Translation) GetMultipleRelationshipValue(relationshipName string) ([]
 
 // checking a business object's general validity, without using reflection
 func (bo *Translation) IsModelValid() error {
+	if _, isLegitValue := bo.CreatorKind.Values()[bo.CreatorKind.Val()]; !isLegitValue {
+		return goald.Error("Invalid value '%d' for 'Translation.CreatorKind'", bo.CreatorKind.Val())
+	}
 	if bo.Lang == "" {
 		return goald.Error("'Lang' is mandatory and must have a non-zero value")
+	}
+	if _, isLegitValue := bo.ModifierKind.Values()[bo.ModifierKind.Val()]; !isLegitValue {
+		return goald.Error("Invalid value '%d' for 'Translation.ModifierKind'", bo.ModifierKind.Val())
+	}
+	if _, isLegitValue := bo.Status.Values()[bo.Status.Val()]; !isLegitValue {
+		return goald.Error("Invalid value '%d' for 'Translation.Status'", bo.Status.Val())
 	}
 
 	return nil

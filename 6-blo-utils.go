@@ -29,8 +29,35 @@ func (thisCache *BObjCache) AddAndGetIDs[BOTYPE IBusinessObject](bObjs []BOTYPE)
 	return
 }
 
-// Makes a new slices with clones of the given business objects, and retrieves how they've being loaded
-func cloneBOsWithLoading[BOTYPE IBusinessObject](model IBusinessObjectModel, bObjs []BOTYPE) (clones []BOTYPE, loadingConf ILoadingConfig, err error) {
+// ------------------------------------------------------------------------------------------------
+// Duplication of business objects
+// ------------------------------------------------------------------------------------------------
+
+type DuplicationMode string
+
+const (
+	DuplicationModeBARE                    DuplicationMode = "bare"
+	DuplicationModeONLYxFIELDS             DuplicationMode = "only_fields"
+	DuplicationModeKEEPxSAMExRELATIONSHIPS DuplicationMode = "keep_same_relationships"
+	DuplicationModeDUPLICATExRELATIONSHIPS DuplicationMode = "duplicate_relationships"
+)
+
+// GetDuplicationCache returns a duplication cache if the mode requires duplicating relationships, otherwise it returns nil.
+func GetDuplicationCache(mode DuplicationMode, optCache ...*BObjCache) *BObjCache {
+	// only create a duplication cache if we're duplicating relationships
+	if mode != DuplicationModeDUPLICATExRELATIONSHIPS {
+		return nil
+	}
+
+	if len(optCache) > 0 {
+		return optCache[0]
+	}
+
+	return NewBObjCache()
+}
+
+// Makes a new slice with clones of the given business objects, and retrieves how they've being loaded
+func duplicateBOsWithLoading[BOTYPE IBusinessObject](model IBusinessObjectModel, bObjs []BOTYPE) (clones []BOTYPE, loadingConf ILoadingConfig, err error) {
 	// nothing to do here
 	if len(bObjs) == 0 {
 		return nil, nil, nil
@@ -58,10 +85,18 @@ func cloneBOsWithLoading[BOTYPE IBusinessObject](model IBusinessObjectModel, bOb
 		}
 
 		// adding an empty BO of the same model with the same ID
-		clones[i] = bObj.Clone(false, false).(BOTYPE)
+		clones[i] = bObj.Duplicate(DuplicationModeBARE, true).(BOTYPE)
 	}
 
 	return
+}
+
+func DuplicateSlice[BOTYPE IBusinessObject](bObjs []BOTYPE, mode DuplicationMode, keepIDs bool, cache *BObjCache) (clones []BOTYPE) {
+	clones = make([]BOTYPE, len(bObjs))
+	for i, bObj := range bObjs {
+		clones[i] = bObj.Duplicate(mode, keepIDs, cache).(BOTYPE)
+	}
+	return clones
 }
 
 // // getUniqueKeyColumns checks that the given properties are a unique key of the given model - either a single UNIQUE field, or

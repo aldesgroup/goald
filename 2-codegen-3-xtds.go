@@ -46,21 +46,50 @@ func CachedOrNew$$Upper$$(cache *goald.BObjCache, id goald.BObjID) *$$Upper$$ {
 }
 
 // ------------------------------------------------------------------------------------------------
-// Cloning
+// Duplication
 // ------------------------------------------------------------------------------------------------
 
-// getting the name of the model for a $$Upper$$, without using reflection
-func (bo *$$Upper$$) Clone(withFields, withRelationships bool) goald.IBusinessObject {
+func (bo *$$Upper$$) Duplicate(mode goald.DuplicationMode, keepIDs bool, optCache ...*goald.BObjCache) goald.IBusinessObject {
+	cache := goald.GetDuplicationCache(mode, optCache...)
+	if cache != nil {
+		if cached$$Upper$$ := cache.Get("$$Upper$$", bo.ID); cached$$Upper$$ != nil {
+			return cached$$Upper$$
+		}
+	}
+
 	clone := &$$Upper$${}
 	clone.ID = bo.ID
+	clone.Mdl = bo.Mdl
+	clone.Loaded = bo.Loaded
 
-	if withFields {
+	if cache != nil {
+		cache.Set(clone)
+	}
+
+	if !keepIDs {
+		clone.ID = 0
+	}
+
+	if mode == goald.DuplicationModeBARE {
+		return clone
+	}
+
 $$copyfields$$
+
+	if mode == goald.DuplicationModeONLYxFIELDS {
+		return clone
 	}
 
-	if withRelationships {
+	if mode == goald.DuplicationModeKEEPxSAMExRELATIONSHIPS {
 $$copyrelationships$$
+		return clone
 	}
+
+	if mode != goald.DuplicationModeDUPLICATExRELATIONSHIPS {
+		core.PanicMsg("Unhandle duplication mode: %s", mode)
+	}
+
+$$duplicaterelationships$$
 
 	return clone
 }
@@ -249,7 +278,7 @@ func (thisGen *xtdGenerator) generateObjectXtdForModel(model IBusinessObjectMode
 	}
 
 	// building the get/set cases, the relationship cases, and the validity checks
-	copyFields, copyRelationships := thisGen.buildUtilsCopyProperties(model)
+	copyFields, copyRelationships, duplicateRelationships := thisGen.buildUtilsCopyProperties(model)
 	getCases, setCases, importUtils := thisGen.buildUtilsValueCases(model, importsMap)
 	withAddedMethods := thisGen.buildUtilsWithAddedMethods(model, importsMap)
 	setParent := thisGen.buildUtilsSetParent(model)
@@ -279,6 +308,7 @@ func (thisGen *xtdGenerator) generateObjectXtdForModel(model IBusinessObjectMode
 	content = strings.ReplaceAll(content, "$$Upper$$", string(model.GetName()))
 	content = strings.Replace(content, "$$copyfields$$", strings.Join(copyFields, newline), 1)
 	content = strings.Replace(content, "$$copyrelationships$$", strings.Join(copyRelationships, newline), 1)
+	content = strings.Replace(content, "$$duplicaterelationships$$", strings.Join(duplicateRelationships, newline), 1)
 	content = strings.Replace(content, "$$getcases$$", strings.Join(getCases, newline), 1)
 	content = strings.Replace(content, "$$setcases$$", strings.Join(setCases, newline), 1)
 	content = strings.Replace(content, "$$withaddedmethods$$", strings.Join(withAddedMethods, newline), 1)
@@ -326,15 +356,24 @@ func (thisGen *xtdGenerator) generateObjectXtdForModel(model IBusinessObjectMode
 	}
 }
 
-func (thisGen *xtdGenerator) buildUtilsCopyProperties(model IBusinessObjectModel) (copyFields []string, copyRelationships []string) {
+func (thisGen *xtdGenerator) buildUtilsCopyProperties(model IBusinessObjectModel) (copyFields, copyRelationships, duplicateRelationships []string) {
 	for _, field := range core.GetSortedValues(model.getFields()) {
 		if field.isExported() && field.GetName() != BoFieldID {
-			copyFields = append(copyFields, fmt.Sprintf("		clone.%[1]s = bo.%[1]s", field.GetName()))
+			copyFields = append(copyFields, fmt.Sprintf("	clone.%[1]s = bo.%[1]s", field.GetName()))
 		}
 	}
 	for _, relationship := range core.GetSortedValues(model.getRelationships()) {
 		if relationship.isExported() {
 			copyRelationships = append(copyRelationships, fmt.Sprintf("		clone.%[1]s = bo.%[1]s", relationship.GetName()))
+			if relationship.IsMultiple() {
+				duplicateRelationships = append(duplicateRelationships, fmt.Sprintf("	clone.%[1]s = goald.DuplicateSlice(bo.%[1]s, mode, keepIDs, cache)", relationship.GetName()))
+			} else {
+				targetType := stripSelfPackage(getRelationshipFieldType(model.getType(), relationship.GetName(), nil), model.getSrcPathName())
+				duplicateRelationships = append(duplicateRelationships, fmt.Sprintf("	if bo.%[1]s != nil {", relationship.GetName()))
+				duplicateRelationships = append(duplicateRelationships, fmt.Sprintf("		clone.%[1]s = bo.%[1]s.Duplicate(mode, keepIDs, cache).(%[2]s)",
+					relationship.GetName(), targetType))
+				duplicateRelationships = append(duplicateRelationships, "	}")
+			}
 		}
 	}
 

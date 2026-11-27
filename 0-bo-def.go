@@ -16,18 +16,30 @@ import (
 
 type IBusinessObject interface {
 	// identification
-	GetID() BObjID                    // returning the business object's ID
-	setID(BObjID)                     // setting the business object's ID
-	GetCreation() *time.Time          // returning the business object's creation timestamp
-	setCreation(*time.Time)           // setting the business object's creation timestamp
-	GetModification() *time.Time      // returning the business object's modification timestamp
-	setModification(*time.Time)       // setting the business object's modification timestamp
-	GetPreID() int                    // returning the business object's pre-insert ID
-	setPreID(int)                     // setting the business object's pre-insert ID
-	getKey() boKey                    // returning the business object's key
-	setKey(boKey)                     // setting the business object's key
-	SetParent(parent IBusinessObject) // setting the business object's parent, if it has one
-	SetMdl(utils.ModelName)           // setting the business object's model name
+	GetID() BObjID                       // returning the business object's ID
+	setID(BObjID)                        // setting the business object's ID
+	GetStatus() BoStatus                 // returning the business object's status
+	setStatus(BoStatus)                  // setting the business object's status
+	GetCreation() *time.Time             // returning the business object's creation timestamp
+	setCreation(*time.Time)              // setting the business object's creation timestamp
+	GetCreatedByID() BObjID              // returning the ID of the principal who created the business object
+	GetCreatorKind() PrincipalKind       // returning the kind of the principal who created the business object
+	setCreatedBy(BObjID, PrincipalKind)  // setting the ID and kind of the principal who created the business object
+	GetCreator() string                  // returning the business object's creator as a string
+	setCreator(string)                   // setting the business object's creator as a string
+	GetModification() *time.Time         // returning the business object's modification timestamp
+	setModification(*time.Time)          // setting the business object's modification timestamp
+	GetModifiedByID() BObjID             // returning the ID of the principal who last modified the business object
+	GetModifierKind() PrincipalKind      // returning the kind of the principal who last modified the business object
+	setModifiedBy(BObjID, PrincipalKind) // setting the ID and kind of the principal who last modified the business object
+	GetModifier() string                 // returning the business object's last modifier
+	setModifier(string)                  // setting the business object's last modifier
+	GetPreID() int                       // returning the business object's pre-insert ID
+	setPreID(int)                        // setting the business object's pre-insert ID
+	getKey() boKey                       // returning the business object's key
+	setKey(boKey)                        // setting the business object's key
+	SetParent(parent IBusinessObject)    // setting the business object's parent, if it has one
+	SetMdl(utils.ModelName)              // setting the business object's model name
 
 	// business logic
 	ChangeBeforeInsert(BloContext) error                                         // performing any necessary changes before inserting the business object into the database
@@ -38,18 +50,18 @@ type IBusinessObject interface {
 	ChangeAfterUpdate(bloCtx BloContext) error                                   // performing any necessary changes after updating the business object in the database
 
 	// utilities for accessing properties and relationships without using reflection
-	GetModelName() utils.ModelName                                          // returning the name of the business object's model
-	Clone(withFields, withRelationships bool) IBusinessObject               // returning a copy of the business object, optionally including fields and relationships
-	GetValueAsString(string) string                                         // returning a BO's field's value, given the field's name
-	SetValueAsString(string, string) error                                  // setting a BO's field's value, given the field's name
-	SetRelationshipValue(relName string, value IBusinessObject) error       // setting a single-valued relationship's target, given the relationship's name - without using reflection
-	AddRelationshipValue(relName string, value IBusinessObject) error       // appending a target to a multi-valued relationship, given the relationship's name - without using reflection
-	ClearRelationshipValue(relName string) error                            // resetting a multi-valued relationship to an empty slice, given the relationship's name - without using reflection
-	GetSingleRelationshipValue(relName string) (IBusinessObject, error)     // returning the target of a single-valued relationship, given the relationship's name - without using reflection
-	GetMultipleRelationshipValue(relName string) ([]IBusinessObject, error) // returning the targets of a multi-valued relationship, given the relationship's name - without using reflection
-	IsModelValid() error                                                    // checking a business object's general validity - without using reflection
-	RemoveCycles()                                                          // removing any cycles from the business object, without using reflection
-	SetModelNames()                                                         // setting the model names for the polymorphic business objects associated with this one
+	GetModelName() utils.ModelName                                                        // returning the name of the business object's model
+	Duplicate(mode DuplicationMode, keepIDs bool, optCache ...*BObjCache) IBusinessObject // returning a copy of the business object, optionally including fields and relationships
+	GetValueAsString(string) string                                                       // returning a BO's field's value, given the field's name
+	SetValueAsString(string, string) error                                                // setting a BO's field's value, given the field's name
+	SetRelationshipValue(relName string, value IBusinessObject) error                     // setting a single-valued relationship's target, given the relationship's name - without using reflection
+	AddRelationshipValue(relName string, value IBusinessObject) error                     // appending a target to a multi-valued relationship, given the relationship's name - without using reflection
+	ClearRelationshipValue(relName string) error                                          // resetting a multi-valued relationship to an empty slice, given the relationship's name - without using reflection
+	GetSingleRelationshipValue(relName string) (IBusinessObject, error)                   // returning the target of a single-valued relationship, given the relationship's name - without using reflection
+	GetMultipleRelationshipValue(relName string) ([]IBusinessObject, error)               // returning the targets of a multi-valued relationship, given the relationship's name - without using reflection
+	IsModelValid() error                                                                  // checking a business object's general validity - without using reflection
+	RemoveCycles()                                                                        // removing any cycles from the business object, without using reflection
+	SetModelNames()                                                                       // setting the model names for the polymorphic business objects associated with this one
 
 	// work with other BOs
 	DiffWith(other IBusinessObject, forLinks map[string]bool) (IBusinessObject, IBusinessObject) // creates 2 synthetic instances gathering the added and removed relationships
@@ -73,12 +85,19 @@ type boKey struct {
 
 type BusinessObject struct {
 	// properties common to all business objects
-	ID           BObjID              `json:"id,omitempty"           io:"o*" desc:"The unique identifier of this %s"`
-	Mdl          utils.ModelName     `json:"_mdl,omitempty"         io:"in" desc:"The name of the %s's model, sometimes used to resolve polymorphic relationships"`
-	Loaded       loadedRelationships `json:"_loaded,omitempty"      io:"o*" desc:"The direct relationships that have been loaded for this %s"`
+	ID           BObjID              `json:"id,omitempty"            io:"o*" desc:"The unique identifier of this %s"`
+	Mdl          utils.ModelName     `json:"mdl,omitempty"          io:"in" desc:"The name of the %s's model, sometimes used to resolve polymorphic relationships"`
+	Status       BoStatus            `json:"status,omitempty"       io:"o*" desc:"The status of this %s"`
+	Loaded       loadedRelationships `json:"loaded,omitempty"       io:"o*" desc:"The direct relationships that have been loaded for this %s"`
 	Creation     *time.Time          `json:"creation,omitempty"     io:"o*" desc:"The creation timestamp of this %s"`
+	CreatedByID  BObjID              `json:"createdById,omitempty"  io:"o*" desc:"The ID of the principal who created this %s"`
+	CreatorKind  PrincipalKind       `json:"creatorKind,omitempty"  io:"o*" desc:"The kind of the principal who created this %s"`
+	Creator      string              `json:"creator,omitempty"      io:"o*" desc:"The principal who created this %s"`
 	Modification *time.Time          `json:"modification,omitempty" io:"o*" desc:"The modification timestamp of this %s"`
-	preID        int                 `json:"-"                      io:"o*" desc:"A temporary identifier in lists of '%s' instances"`
+	ModifiedByID BObjID              `json:"modifiedById,omitempty" io:"o*" desc:"The ID of the principal who last modified this %s"`
+	ModifierKind PrincipalKind       `json:"modifierKind,omitempty" io:"o*" desc:"The kind of the principal who last modified this %s"`
+	Modifier     string              `json:"modifier,omitempty"     io:"o*" desc:"The principal who last modified this %s"`
+	preID        int                 `json:"-"                       io:"o*" desc:"A temporary identifier in lists of '%s' instances"`
 
 	// technical stuffgit restore --staged
 	model IBusinessObjectModel
@@ -90,12 +109,26 @@ var _ IBusinessObject = (*BusinessObject)(nil)
 // Basic accessors
 func (thisBO *BusinessObject) GetID() BObjID                   { return thisBO.ID }
 func (thisBO *BusinessObject) setID(id BObjID)                 { thisBO.ID = id }
+func (thisBO *BusinessObject) GetStatus() BoStatus             { return thisBO.Status }
+func (thisBO *BusinessObject) setStatus(status BoStatus)       { thisBO.Status = status }
 func (thisBO *BusinessObject) GetCreation() *time.Time         { return thisBO.Creation }
 func (thisBO *BusinessObject) setCreation(creation *time.Time) { thisBO.Creation = creation }
-func (thisBO *BusinessObject) GetModification() *time.Time     { return thisBO.Modification }
-func (thisBO *BusinessObject) setModification(modification *time.Time) {
-	thisBO.Modification = modification
+func (thisBO *BusinessObject) GetCreatedByID() BObjID          { return thisBO.CreatedByID }
+func (thisBO *BusinessObject) GetCreatorKind() PrincipalKind   { return thisBO.CreatorKind }
+func (thisBO *BusinessObject) setCreatedBy(id BObjID, kind PrincipalKind) {
+	thisBO.CreatedByID, thisBO.CreatorKind = id, kind
 }
+func (thisBO *BusinessObject) GetCreator() string               { return thisBO.Creator }
+func (thisBO *BusinessObject) setCreator(creator string)        { thisBO.Creator = creator }
+func (thisBO *BusinessObject) GetModification() *time.Time      { return thisBO.Modification }
+func (thisBO *BusinessObject) setModification(modif *time.Time) { thisBO.Modification = modif }
+func (thisBO *BusinessObject) GetModifiedByID() BObjID          { return thisBO.ModifiedByID }
+func (thisBO *BusinessObject) GetModifierKind() PrincipalKind   { return thisBO.ModifierKind }
+func (thisBO *BusinessObject) setModifiedBy(id BObjID, kind PrincipalKind) {
+	thisBO.ModifiedByID, thisBO.ModifierKind = id, kind
+}
+func (thisBO *BusinessObject) GetModifier() string              { return thisBO.Modifier }
+func (thisBO *BusinessObject) setModifier(modifier string)      { thisBO.Modifier = modifier }
 func (thisBO *BusinessObject) GetPreID() int                    { return thisBO.preID }
 func (thisBO *BusinessObject) setPreID(preID int)               { thisBO.preID = preID }
 func (thisBO *BusinessObject) getKey() boKey                    { return thisBO.key }
@@ -115,7 +148,7 @@ func (thisBO *BusinessObject) ChangeAfterUpdate(bloCtx BloContext) error { retur
 
 // Utilities - default implems
 func (thisBO *BusinessObject) GetModelName() utils.ModelName { panic("unimplemented") }
-func (thisBO *BusinessObject) Clone(withFields, withRelationships bool) IBusinessObject {
+func (thisBO *BusinessObject) Duplicate(mode DuplicationMode, keepIDs bool, optCache ...*BObjCache) IBusinessObject {
 	panic("unimplemented")
 }
 func (thisBO *BusinessObject) GetValueAsString(string) string        { panic("unimplemented") }

@@ -70,7 +70,7 @@ func (thisServer *server) checkModel(model IBusinessObjectModel) {
 		// checks for the persistency requirements
 		if model.isPersisted() {
 			// checking there's an actual DB configured for this BO model
-			if model.getDB() == nil {
+			if model.getInDB() == nil {
 				core.PanicMsg("Model '%s' should be SetNotPersisted, SetAbstract, or associated with a DB", modelName)
 			}
 
@@ -147,7 +147,8 @@ func (thisServer *server) genericPropertyCodeCheck(property IBusinessObjectPrope
 	// Empty ("-") or valid camel-case JSON name
 	jsonTags := strings.Split(property.getTag("json"), ",")
 	jsonName := jsonTags[0]
-	if jsonName == "" || jsonName != "-" && jsonName != core.PascalToCamel(property.GetName()) {
+	expectedJsonName := core.PascalToCamel(property.GetName())
+	if jsonName == "" || jsonName != "-" && jsonName != expectedJsonName {
 		core.PanicMsg("Property '%s.%s' should be ignored with \"-\", or have a json tag set to '%s', not '%s'",
 			property.ownerModel().GetName(), property.GetName(), core.PascalToCamel(property.GetName()), jsonName)
 	}

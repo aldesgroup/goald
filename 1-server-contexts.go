@@ -17,6 +17,7 @@ import (
 type AppContext interface {
 	logging.ILogger              // we should be able to log from anywhere
 	CustomConfig() ICustomConfig // returns the app's custom part of the config
+	getMainDB() *DB
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -26,13 +27,12 @@ type AppContext interface {
 type restContext interface { // TODO keep ?
 	AppContext
 	getResourceModel() IBusinessObjectModel // the business object model of the resource being requested
-	GetCurrentUser() IUser                  // the authenticated caller, or nil if there is none (public endpoint, or auth not configured)
+	GetCurrentPrincipal() IPrincipal        // the authenticated caller, or nil if there is none (public endpoint, or auth not configured)
 }
 
 // ------------------------------------------------------------------------------------------------
 // ServerContext is a particular context used at app startup, implemented by the `server` struct
 // ------------------------------------------------------------------------------------------------
 type ServerContext interface {
-	// BloContext
 	Start()
 }

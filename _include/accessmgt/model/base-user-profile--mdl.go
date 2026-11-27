@@ -36,7 +36,7 @@ var (
 func NewBaseUserProfileModel() *BaseUserProfileModel {
 	thisModel := &BaseUserProfileModel{IBusinessObjectModel: g.NewBusinessObjectModel()}
 	thisModel.user = g.AddRelationship(thisModel, "BaseUserProfile", "User", false, "User")
-	thisModel.profileStatus = g.AddEnumField(thisModel, "BaseUserProfile", "ProfileStatus", false, "goald.UserStatus")
+	thisModel.profileStatus = g.AddEnumField(thisModel, "BaseUserProfile", "ProfileStatus", false, "goald.PrincipalStatus")
 
 	return thisModel
 }

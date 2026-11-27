@@ -72,17 +72,17 @@ func (thisServer *server) migrateDBs() {
 	// first, checking that all the models that should be persisted have their respective DB (schema) ready
 	for _, model := range modelRegistry.items {
 		if !model.isAbstract() && !model.isNotPersisted() {
-			if model.getDB() == nil {
+			if model.getInDB() == nil {
 				core.PanicMsg("Model '%s' is persisted and yet it's not associated with a DB", model.GetName())
 			}
-			if model.getDB().do == nil {
-				core.PanicMsg("Model '%s' is persisted and yet it's DB '%s' is not initialized", model.GetName(), model.getDB().name)
+			if model.getInDB().do == nil {
+				core.PanicMsg("Model '%s' is persisted and yet it's DB '%s' is not initialized", model.GetName(), model.getInDB().name)
 			}
 
-			if modelsInAnyDB[model.getDB().schema.Name] == nil {
-				modelsInAnyDB[model.getDB().schema.Name] = map[utils.ModelName]IBusinessObjectModel{}
+			if modelsInAnyDB[model.getInDB().schema.Name] == nil {
+				modelsInAnyDB[model.getInDB().schema.Name] = map[utils.ModelName]IBusinessObjectModel{}
 			}
-			modelsInAnyDB[model.getDB().schema.Name][model.GetName()] = model
+			modelsInAnyDB[model.getInDB().schema.Name][model.GetName()] = model
 		}
 	}
 

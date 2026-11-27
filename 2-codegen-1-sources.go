@@ -159,7 +159,7 @@ const sourceFileTemplateBase = `// Generated file, do not edit!
 package %[1]s
 
 import (
-	%[3]s 
+	%[3]s
 )%[8]s
 
 type %[5]sModelSource struct {
@@ -302,7 +302,7 @@ func (thisServer *server) writeRegistryFilesIfNeeded(srcdir string, regen bool,
 
 			// taking the opportunity to check for the needed DB connections, if there's any info about it yet
 			if model := modelFor(modelName, false); model != nil {
-				if db := model.getDB(); db != nil && db.schema != nil {
+				if db := model.getInDB(); db != nil && db.schema != nil {
 					neededDBs[string(db.schema.DbServer.Type)] = true
 				}
 			}

@@ -11,50 +11,85 @@ import (
 // Instantiation / cache retrieval
 // ------------------------------------------------------------------------------------------------
 
-func NewUserGroup(id goald.BObjID) *UserGroup {
+func NewPrincipalGroup(id goald.BObjID) *PrincipalGroup {
 	// TODO use sync.Pool?
-	newUserGroup := &UserGroup{}
-	newUserGroup.ID = id
+	newPrincipalGroup := &PrincipalGroup{}
+	newPrincipalGroup.ID = id
 
-	return newUserGroup
+	return newPrincipalGroup
 }
 
-func GetUserGroupFrom(cache *goald.BObjCache, id goald.BObjID) *UserGroup {
-	if cachedUserGroup := cache.Get("UserGroup", id); cachedUserGroup != nil {
-		return cachedUserGroup.(*UserGroup)
+func GetPrincipalGroupFrom(cache *goald.BObjCache, id goald.BObjID) *PrincipalGroup {
+	if cachedPrincipalGroup := cache.Get("PrincipalGroup", id); cachedPrincipalGroup != nil {
+		return cachedPrincipalGroup.(*PrincipalGroup)
 	}
 
 	return nil
 }
 
-func CachedOrNewUserGroup(cache *goald.BObjCache, id goald.BObjID) *UserGroup {
-	if cachedUserGroup := GetUserGroupFrom(cache, id); cachedUserGroup != nil {
-		return cachedUserGroup
+func CachedOrNewPrincipalGroup(cache *goald.BObjCache, id goald.BObjID) *PrincipalGroup {
+	if cachedPrincipalGroup := GetPrincipalGroupFrom(cache, id); cachedPrincipalGroup != nil {
+		return cachedPrincipalGroup
 	}
 
-	return cache.Set(NewUserGroup(id))
+	return cache.Set(NewPrincipalGroup(id))
 }
 
 // ------------------------------------------------------------------------------------------------
-// Cloning
+// Duplication
 // ------------------------------------------------------------------------------------------------
 
-// getting the name of the model for a UserGroup, without using reflection
-func (bo *UserGroup) Clone(withFields, withRelationships bool) goald.IBusinessObject {
-	clone := &UserGroup{}
-	clone.ID = bo.ID
-
-	if withFields {
-		clone.Creation = bo.Creation
-		clone.Description = bo.Description
-		clone.Modification = bo.Modification
-		clone.Name = bo.Name
+func (bo *PrincipalGroup) Duplicate(mode goald.DuplicationMode, keepIDs bool, optCache ...*goald.BObjCache) goald.IBusinessObject {
+	cache := goald.GetDuplicationCache(mode, optCache...)
+	if cache != nil {
+		if cachedPrincipalGroup := cache.Get("PrincipalGroup", bo.ID); cachedPrincipalGroup != nil {
+			return cachedPrincipalGroup
+		}
 	}
 
-	if withRelationships {
+	clone := &PrincipalGroup{}
+	clone.ID = bo.ID
+	clone.Mdl = bo.Mdl
+	clone.Loaded = bo.Loaded
+
+	if cache != nil {
+		cache.Set(clone)
+	}
+
+	if !keepIDs {
+		clone.ID = 0
+	}
+
+	if mode == goald.DuplicationModeBARE {
+		return clone
+	}
+
+	clone.CreatedByID = bo.CreatedByID
+	clone.Creation = bo.Creation
+	clone.CreatorKind = bo.CreatorKind
+	clone.Description = bo.Description
+	clone.Modification = bo.Modification
+	clone.ModifiedByID = bo.ModifiedByID
+	clone.ModifierKind = bo.ModifierKind
+	clone.Name = bo.Name
+	clone.Status = bo.Status
+
+	if mode == goald.DuplicationModeONLYxFIELDS {
+		return clone
+	}
+
+	if mode == goald.DuplicationModeKEEPxSAMExRELATIONSHIPS {
 		clone.Members = bo.Members
 		clone.Permissions = bo.Permissions
+		return clone
 	}
+
+	if mode != goald.DuplicationModeDUPLICATExRELATIONSHIPS {
+		core.PanicMsg("Unhandle duplication mode: %s", mode)
+	}
+
+	clone.Members = goald.DuplicateSlice(bo.Members, mode, keepIDs, cache)
+	clone.Permissions = goald.DuplicateSlice(bo.Permissions, mode, keepIDs, cache)
 
 	return clone
 }
@@ -63,9 +98,9 @@ func (bo *UserGroup) Clone(withFields, withRelationships bool) goald.IBusinessOb
 // Identification
 // ------------------------------------------------------------------------------------------------
 
-// getting the name of the model for a UserGroup, without using reflection
-func (bo *UserGroup) GetModelName() utils.ModelName {
-	return "UserGroup"
+// getting the name of the model for a PrincipalGroup, without using reflection
+func (bo *PrincipalGroup) GetModelName() utils.ModelName {
+	return "PrincipalGroup"
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -73,36 +108,59 @@ func (bo *UserGroup) GetModelName() utils.ModelName {
 // ------------------------------------------------------------------------------------------------
 
 // getting a property's value as a string, without using reflection
-func (bo *UserGroup) GetValueAsString(propertyName string) string {
+func (bo *PrincipalGroup) GetValueAsString(propertyName string) string {
 	switch propertyName {
+	case "CreatedByID":
+		return core.Int64ToString(int64(bo.CreatedByID))
 	case "Creation":
 		return core.DateToString(bo.Creation)
+	case "CreatorKind":
+		return core.IntToString(bo.CreatorKind.Val())
 	case "Description":
 		return bo.Description
 	case "ID":
 		return core.Int64ToString(int64(bo.ID))
 	case "Modification":
 		return core.DateToString(bo.Modification)
+	case "ModifiedByID":
+		return core.Int64ToString(int64(bo.ModifiedByID))
+	case "ModifierKind":
+		return core.IntToString(bo.ModifierKind.Val())
 	case "Name":
 		return bo.Name
+	case "Status":
+		return core.IntToString(bo.Status.Val())
 	default:
 		return "unknown property: " + propertyName
 	}
 }
 
 // setting a property's value with a given string value, without using reflection
-func (bo *UserGroup) SetValueAsString(propertyName string, valueAsString string) error {
+func (bo *PrincipalGroup) SetValueAsString(propertyName string, valueAsString string) error {
 	switch propertyName {
+	case "CreatedByID":
+		bo.CreatedByID = goald.BObjID(core.StringToInt64(valueAsString, "CreatedByID"))
 	case "Creation":
 		bo.Creation = core.StringToDate(valueAsString, "Creation")
+	case "CreatorKind":
+		bo.CreatorKind = goald.PrincipalKind(core.StringToInt(valueAsString, "CreatorKind"))
+		core.PanicMsgIf(bo.CreatorKind.String() == "", "Could not set 'CreatorKind' to %s since it's not a listed value", valueAsString)
 	case "Description":
 		bo.Description = valueAsString
 	case "ID":
 		bo.ID = goald.BObjID(core.StringToInt64(valueAsString, "ID"))
 	case "Modification":
 		bo.Modification = core.StringToDate(valueAsString, "Modification")
+	case "ModifiedByID":
+		bo.ModifiedByID = goald.BObjID(core.StringToInt64(valueAsString, "ModifiedByID"))
+	case "ModifierKind":
+		bo.ModifierKind = goald.PrincipalKind(core.StringToInt(valueAsString, "ModifierKind"))
+		core.PanicMsgIf(bo.ModifierKind.String() == "", "Could not set 'ModifierKind' to %s since it's not a listed value", valueAsString)
 	case "Name":
 		bo.Name = valueAsString
+	case "Status":
+		bo.Status = goald.BoStatus(core.StringToInt(valueAsString, "Status"))
+		core.PanicMsgIf(bo.Status.String() == "", "Could not set 'Status' to %s since it's not a listed value", valueAsString)
 	}
 
 	return goald.Error("[SetValueAsString] Unknown property: %T.%s", bo, propertyName)
@@ -112,12 +170,12 @@ func (bo *UserGroup) SetValueAsString(propertyName string, valueAsString string)
 // Explicit relationship access
 // ------------------------------------------------------------------------------------------------
 
-func (bo *UserGroup) AddAndReturnMembers(added goald.IUser) goald.IUser {
+func (bo *PrincipalGroup) AddAndReturnMembers(added goald.IPrincipal) goald.IPrincipal {
 	bo.Members = append(bo.Members, added)
 	return added
 }
 
-func (bo *UserGroup) AddAndReturnPermissions(added goald.IPermission) goald.IPermission {
+func (bo *PrincipalGroup) AddAndReturnPermissions(added goald.IPermission) goald.IPermission {
 	bo.Permissions = append(bo.Permissions, added)
 	return added
 }
@@ -126,13 +184,13 @@ func (bo *UserGroup) AddAndReturnPermissions(added goald.IPermission) goald.IPer
 // Generic relationship access
 // ------------------------------------------------------------------------------------------------
 
-// setting this UserGroup's parent
-func (bo *UserGroup) SetParent(parent goald.IBusinessObject) {
+// setting this PrincipalGroup's parent
+func (bo *PrincipalGroup) SetParent(parent goald.IBusinessObject) {
 	// no parent for this model
 }
 
 // setting a single-valued relationship's target, given the relationship's name, without using reflection
-func (bo *UserGroup) SetRelationshipValue(relationshipName string, value goald.IBusinessObject) error {
+func (bo *PrincipalGroup) SetRelationshipValue(relationshipName string, value goald.IBusinessObject) error {
 	switch relationshipName {
 
 	}
@@ -141,19 +199,19 @@ func (bo *UserGroup) SetRelationshipValue(relationshipName string, value goald.I
 }
 
 // appending a target to a multi-valued relationship, given the relationship's name, without using reflection
-func (bo *UserGroup) AddRelationshipValue(relationshipName string, value goald.IBusinessObject) error {
+func (bo *PrincipalGroup) AddRelationshipValue(relationshipName string, value goald.IBusinessObject) error {
 	switch relationshipName {
 	case "Members":
-		targetValue, ok := value.(goald.IUser)
+		targetValue, ok := value.(goald.IPrincipal)
 		if !ok {
-			return goald.Error("Expected a value of type 'goald.IUser' for 'UserGroup.Members', got %T", value)
+			return goald.Error("Expected a value of type 'goald.IPrincipal' for 'PrincipalGroup.Members', got %T", value)
 		}
 		bo.Members = append(bo.Members, targetValue)
 		return nil
 	case "Permissions":
 		targetValue, ok := value.(goald.IPermission)
 		if !ok {
-			return goald.Error("Expected a value of type 'goald.IPermission' for 'UserGroup.Permissions', got %T", value)
+			return goald.Error("Expected a value of type 'goald.IPermission' for 'PrincipalGroup.Permissions', got %T", value)
 		}
 		bo.Permissions = append(bo.Permissions, targetValue)
 		return nil
@@ -163,10 +221,10 @@ func (bo *UserGroup) AddRelationshipValue(relationshipName string, value goald.I
 }
 
 // resetting a multi-valued relationship to an empty slice, given the relationship's name, without using reflection
-func (bo *UserGroup) ClearRelationshipValue(relationshipName string) error {
+func (bo *PrincipalGroup) ClearRelationshipValue(relationshipName string) error {
 	switch relationshipName {
 	case "Members":
-		bo.Members = []goald.IUser{}
+		bo.Members = []goald.IPrincipal{}
 		return nil
 	case "Permissions":
 		bo.Permissions = []goald.IPermission{}
@@ -177,7 +235,7 @@ func (bo *UserGroup) ClearRelationshipValue(relationshipName string) error {
 }
 
 // getting a single-valued relationship's target, given the relationship's name, without using reflection
-func (bo *UserGroup) GetSingleRelationshipValue(relationshipName string) (goald.IBusinessObject, error) {
+func (bo *PrincipalGroup) GetSingleRelationshipValue(relationshipName string) (goald.IBusinessObject, error) {
 	switch relationshipName {
 
 	}
@@ -186,7 +244,7 @@ func (bo *UserGroup) GetSingleRelationshipValue(relationshipName string) (goald.
 }
 
 // getting a multi-valued relationship's targets, given the relationship's name, without using reflection
-func (bo *UserGroup) GetMultipleRelationshipValue(relationshipName string) ([]goald.IBusinessObject, error) {
+func (bo *PrincipalGroup) GetMultipleRelationshipValue(relationshipName string) ([]goald.IBusinessObject, error) {
 	switch relationshipName {
 	case "Members":
 		members := make([]goald.IBusinessObject, len(bo.Members))
@@ -213,15 +271,24 @@ func (bo *UserGroup) GetMultipleRelationshipValue(relationshipName string) ([]go
 // ------------------------------------------------------------------------------------------------
 
 // checking a business object's general validity, without using reflection
-func (bo *UserGroup) IsModelValid() error {
+func (bo *PrincipalGroup) IsModelValid() error {
+	if _, isLegitValue := bo.CreatorKind.Values()[bo.CreatorKind.Val()]; !isLegitValue {
+		return goald.Error("Invalid value '%d' for 'PrincipalGroup.CreatorKind'", bo.CreatorKind.Val())
+	}
 	if err := goald.CheckStringSize(bo.Description, 64, 0); err != nil {
 		return goald.ErrorC(err, "Invalid value for 'Description'")
+	}
+	if _, isLegitValue := bo.ModifierKind.Values()[bo.ModifierKind.Val()]; !isLegitValue {
+		return goald.Error("Invalid value '%d' for 'PrincipalGroup.ModifierKind'", bo.ModifierKind.Val())
 	}
 	if bo.Name == "" {
 		return goald.Error("'Name' is mandatory and must have a non-zero value")
 	}
 	if err := goald.CheckStringSize(bo.Name, 24, 0); err != nil {
 		return goald.ErrorC(err, "Invalid value for 'Name'")
+	}
+	if _, isLegitValue := bo.Status.Values()[bo.Status.Val()]; !isLegitValue {
+		return goald.Error("Invalid value '%d' for 'PrincipalGroup.Status'", bo.Status.Val())
 	}
 
 	return nil
@@ -232,11 +299,11 @@ func (bo *UserGroup) IsModelValid() error {
 // ------------------------------------------------------------------------------------------------
 
 // Creates 2 synthetic instances gathering the added and removed relationships
-func (bo *UserGroup) DiffWith(other goald.IBusinessObject, forLinks map[string]bool) (goald.IBusinessObject, goald.IBusinessObject) {
-	added := NewUserGroup(bo.ID)
-	removed := NewUserGroup(bo.ID)
+func (bo *PrincipalGroup) DiffWith(other goald.IBusinessObject, forLinks map[string]bool) (goald.IBusinessObject, goald.IBusinessObject) {
+	added := NewPrincipalGroup(bo.ID)
+	removed := NewPrincipalGroup(bo.ID)
 
-	otherBo := other.(*UserGroup)
+	otherBo := other.(*PrincipalGroup)
 
 	if forLinks["Members"] {
 		added.Members, removed.Members = goald.DiffBusinessObjectSlices(otherBo.Members, bo.Members, true)
@@ -250,14 +317,14 @@ func (bo *UserGroup) DiffWith(other goald.IBusinessObject, forLinks map[string]b
 // ------------------------------------------------------------------------------------------------
 
 // removing any cycles from the business object, without using reflection
-func (bo *UserGroup) RemoveCycles() {
+func (bo *PrincipalGroup) RemoveCycles() {
 	for _, target := range bo.Permissions {
 		core.PanicIfErr(target.SetRelationshipValue("Owner", nil))
 	}
 }
 
 // setting the models names on all the business objects associated with this one
-func (bo *UserGroup) SetModelNames() {
+func (bo *PrincipalGroup) SetModelNames() {
 	for _, target := range bo.Members {
 		target.SetMdl(target.GetModelName())
 		target.SetModelNames()

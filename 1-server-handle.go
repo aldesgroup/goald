@@ -117,9 +117,8 @@ func (thisReqCtx *httpRequestContext) serve(ep iEndpoint, w http.ResponseWriter,
 	// checking auth, unless this endpoint was explicitly marked as public (e.g. a login endpoint);
 	// authenticateRequest() itself is a no-op (nil, nil) as long as no auth provider is configured,
 	// so this stays entirely backward-compatible for servers that haven't opted into authentication
-	// if !ep.isPublic()  {
-	// TODO roll it back some day
-	if !ep.isPublic() && !thisReqCtx.IsLocal() {
+	if !ep.isPublic() {
+		// the request is not public, so we need to authenticate it
 		claims, errAuth := thisReqCtx.server.authenticateRequest(req)
 		if errAuth != nil {
 			resp.statusObj = hstatus.Unauthorized
@@ -128,8 +127,28 @@ func (thisReqCtx *httpRequestContext) serve(ep iEndpoint, w http.ResponseWriter,
 			goto End
 		}
 
-		webCtx.authClaims = claims
+		// resolving the principal (user, ...) from the authenticated claims
+		principal, errPrincipal := webCtx.getPrincipalFromClaims(claims)
+		if errPrincipal != nil {
+			resp.statusObj = hstatus.InternalServerError
+			resp.Message = errPrincipal.Error()
 
+			goto End
+		}
+
+		// checking if the principal is allowed to access the system
+		if errCheck, technicalErr := webCtx.checkPrincipalAllowed(principal, ep); errCheck != nil {
+			resp.statusObj = core.IfThenElse(technicalErr, hstatus.InternalServerError, hstatus.Unauthorized)
+			resp.Message = errCheck.Error()
+
+			goto End
+		}
+
+		// setting the current principal in the web context
+		webCtx.currentPrincipal = principal
+
+		// we prolly have made some use of the boCache so far, let's make sure it is clean for the subsequent operations
+		webCtx.GetBloContext().wipeBObjCache()
 	}
 
 	// checking the input

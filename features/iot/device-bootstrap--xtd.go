@@ -36,27 +36,60 @@ func CachedOrNewDeviceBootstrap(cache *goald.BObjCache, id goald.BObjID) *Device
 }
 
 // ------------------------------------------------------------------------------------------------
-// Cloning
+// Duplication
 // ------------------------------------------------------------------------------------------------
 
-// getting the name of the model for a DeviceBootstrap, without using reflection
-func (bo *DeviceBootstrap) Clone(withFields, withRelationships bool) goald.IBusinessObject {
+func (bo *DeviceBootstrap) Duplicate(mode goald.DuplicationMode, keepIDs bool, optCache ...*goald.BObjCache) goald.IBusinessObject {
+	cache := goald.GetDuplicationCache(mode, optCache...)
+	if cache != nil {
+		if cachedDeviceBootstrap := cache.Get("DeviceBootstrap", bo.ID); cachedDeviceBootstrap != nil {
+			return cachedDeviceBootstrap
+		}
+	}
+
 	clone := &DeviceBootstrap{}
 	clone.ID = bo.ID
+	clone.Mdl = bo.Mdl
+	clone.Loaded = bo.Loaded
 
-	if withFields {
-		clone.Creation = bo.Creation
-		clone.DeviceID = bo.DeviceID
-		clone.IotCertPEM = bo.IotCertPEM
-		clone.IotChainPEM = bo.IotChainPEM
-		clone.Modification = bo.Modification
-		clone.ScopeID = bo.ScopeID
-		clone.Status = bo.Status
+	if cache != nil {
+		cache.Set(clone)
 	}
 
-	if withRelationships {
-
+	if !keepIDs {
+		clone.ID = 0
 	}
+
+	if mode == goald.DuplicationModeBARE {
+		return clone
+	}
+
+	clone.CreatedByID = bo.CreatedByID
+	clone.Creation = bo.Creation
+	clone.CreatorKind = bo.CreatorKind
+	clone.DeviceID = bo.DeviceID
+	clone.IotCertPEM = bo.IotCertPEM
+	clone.IotChainPEM = bo.IotChainPEM
+	clone.Modification = bo.Modification
+	clone.ModifiedByID = bo.ModifiedByID
+	clone.ModifierKind = bo.ModifierKind
+	clone.ScopeID = bo.ScopeID
+	clone.Status = bo.Status
+
+	if mode == goald.DuplicationModeONLYxFIELDS {
+		return clone
+	}
+
+	if mode == goald.DuplicationModeKEEPxSAMExRELATIONSHIPS {
+
+		return clone
+	}
+
+	if mode != goald.DuplicationModeDUPLICATExRELATIONSHIPS {
+		core.PanicMsg("Unhandle duplication mode: %s", mode)
+	}
+
+
 
 	return clone
 }
@@ -77,8 +110,12 @@ func (bo *DeviceBootstrap) GetModelName() utils.ModelName {
 // getting a property's value as a string, without using reflection
 func (bo *DeviceBootstrap) GetValueAsString(propertyName string) string {
 	switch propertyName {
+	case "CreatedByID":
+		return core.Int64ToString(int64(bo.CreatedByID))
 	case "Creation":
 		return core.DateToString(bo.Creation)
+	case "CreatorKind":
+		return core.IntToString(bo.CreatorKind.Val())
 	case "DeviceID":
 		return bo.DeviceID
 	case "ID":
@@ -89,6 +126,10 @@ func (bo *DeviceBootstrap) GetValueAsString(propertyName string) string {
 		return bo.IotChainPEM
 	case "Modification":
 		return core.DateToString(bo.Modification)
+	case "ModifiedByID":
+		return core.Int64ToString(int64(bo.ModifiedByID))
+	case "ModifierKind":
+		return core.IntToString(bo.ModifierKind.Val())
 	case "ScopeID":
 		return bo.ScopeID
 	case "Status":
@@ -101,8 +142,13 @@ func (bo *DeviceBootstrap) GetValueAsString(propertyName string) string {
 // setting a property's value with a given string value, without using reflection
 func (bo *DeviceBootstrap) SetValueAsString(propertyName string, valueAsString string) error {
 	switch propertyName {
+	case "CreatedByID":
+		bo.CreatedByID = goald.BObjID(core.StringToInt64(valueAsString, "CreatedByID"))
 	case "Creation":
 		bo.Creation = core.StringToDate(valueAsString, "Creation")
+	case "CreatorKind":
+		bo.CreatorKind = goald.PrincipalKind(core.StringToInt(valueAsString, "CreatorKind"))
+		core.PanicMsgIf(bo.CreatorKind.String() == "", "Could not set 'CreatorKind' to %s since it's not a listed value", valueAsString)
 	case "DeviceID":
 		bo.DeviceID = valueAsString
 	case "ID":
@@ -113,6 +159,11 @@ func (bo *DeviceBootstrap) SetValueAsString(propertyName string, valueAsString s
 		bo.IotChainPEM = valueAsString
 	case "Modification":
 		bo.Modification = core.StringToDate(valueAsString, "Modification")
+	case "ModifiedByID":
+		bo.ModifiedByID = goald.BObjID(core.StringToInt64(valueAsString, "ModifiedByID"))
+	case "ModifierKind":
+		bo.ModifierKind = goald.PrincipalKind(core.StringToInt(valueAsString, "ModifierKind"))
+		core.PanicMsgIf(bo.ModifierKind.String() == "", "Could not set 'ModifierKind' to %s since it's not a listed value", valueAsString)
 	case "ScopeID":
 		bo.ScopeID = valueAsString
 	case "Status":
@@ -188,6 +239,12 @@ func (bo *DeviceBootstrap) GetMultipleRelationshipValue(relationshipName string)
 
 // checking a business object's general validity, without using reflection
 func (bo *DeviceBootstrap) IsModelValid() error {
+	if _, isLegitValue := bo.CreatorKind.Values()[bo.CreatorKind.Val()]; !isLegitValue {
+		return goald.Error("Invalid value '%d' for 'DeviceBootstrap.CreatorKind'", bo.CreatorKind.Val())
+	}
+	if _, isLegitValue := bo.ModifierKind.Values()[bo.ModifierKind.Val()]; !isLegitValue {
+		return goald.Error("Invalid value '%d' for 'DeviceBootstrap.ModifierKind'", bo.ModifierKind.Val())
+	}
 	if _, isLegitValue := bo.Status.Values()[bo.Status.Val()]; !isLegitValue {
 		return goald.Error("Invalid value '%d' for 'DeviceBootstrap.Status'", bo.Status.Val())
 	}

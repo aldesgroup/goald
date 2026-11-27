@@ -1,13 +1,14 @@
 package goald
 
-// cleaned is a utility function that removes cycles from a business object and returns it.
-func cleaned[BOTYPE IBusinessObject](bObj BOTYPE) BOTYPE {
+// Cleaned is a utility function that removes cycles from a business object and returns it.
+func Cleaned[BOTYPE IBusinessObject](bObj BOTYPE) BOTYPE {
 	bObj.RemoveCycles()
+	bObj.SetModelNames()
 	return bObj
 }
 
-// allCleaned is a utility function that removes cycles from a slice of business objects and returns it.
-func allCleaned[BOTYPE IBusinessObject](bObjs []BOTYPE) []BOTYPE {
+// AllCleaned is a utility function that removes cycles from a slice of business objects and returns it.
+func AllCleaned[BOTYPE IBusinessObject](bObjs []BOTYPE) []BOTYPE {
 	for _, bObj := range bObjs {
 		bObj.RemoveCycles()
 		bObj.SetModelNames()
@@ -15,8 +16,8 @@ func allCleaned[BOTYPE IBusinessObject](bObjs []BOTYPE) []BOTYPE {
 	return bObjs
 }
 
-// allCastAndCleaned removes cycles from a slice of business objects and casts each of them to the specified type BOTYPE.
-func allCastAndCleaned[BOTYPE IBusinessObject](bObjs []IBusinessObject) []BOTYPE {
+// AllCastAndCleaned removes cycles from a slice of business objects and casts each of them to the specified type BOTYPE.
+func AllCastAndCleaned[BOTYPE IBusinessObject](bObjs []IBusinessObject) []BOTYPE {
 	castBObjs := make([]BOTYPE, len(bObjs))
 	for i, bObj := range bObjs {
 		bObj.RemoveCycles()

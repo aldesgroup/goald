@@ -24,6 +24,7 @@ type ExecCreateContext struct {
 	MaskPattern []bool                                           // the per-row secret-column mask pattern, e.g. {false, false, true}
 	BObjs       []IBusinessObject                                // the business objects to insert
 	FillRow     func(bObj IBusinessObject, args []any, base int) // fills in the args slice for one row, starting at index 'base'
+	SelfCreate  bool                                             // indicates if the model allows self-creation of instances
 }
 
 // ExecBatchCreate performs a batched, multi-row insert of the business objects described by the given context; returns a map
@@ -52,8 +53,8 @@ func (baseDAO *BusinessObjectDAO) ExecBatchCreate(ctx *ExecCreateContext) (map[i
 	var newID BObjID
 
 	// some DB pecularities
-	var placeholder = baseDAO.model.getDB().get.QueryPlaceholder()
-	var placeholderIndexed = baseDAO.model.getDB().is.QueryPlaceholderIndexed()
+	var placeholder = baseDAO.mainDb.get.QueryPlaceholder()
+	var placeholderIndexed = baseDAO.mainDb.is.QueryPlaceholderIndexed()
 
 	for start := 0; start < len(ctx.BObjs); start += batchSize {
 		end := start + batchSize
@@ -135,7 +136,75 @@ func (baseDAO *BusinessObjectDAO) ExecBatchCreate(ctx *ExecCreateContext) (map[i
 		}
 	}
 
+	if ctx.SelfCreate {
+		if err := baseDAO.execSelfCreatedBy(ctx, rowToIDMap); err != nil {
+			return nil, err
+		}
+	}
+
 	return rowToIDMap, nil
+}
+
+// execSelfCreatedBy records the just-inserted principals that have no creator as their own creator
+func (baseDAO *BusinessObjectDAO) execSelfCreatedBy(ctx *ExecCreateContext, rowToIDMap map[int]BObjID) error {
+	// gathering the IDs of the concerned rows, by principal kind
+	idsByKind := map[PrincipalKind][]BObjID{}
+	for _, bObj := range ctx.BObjs {
+		if principal, isPrincipal := bObj.(IPrincipal); isPrincipal && principal.GetCreatedByID() == 0 {
+			newID := rowToIDMap[bObj.GetPreID()]
+			idsByKind[principal.GetKind()] = append(idsByKind[principal.GetKind()], newID)
+			bObj.setCreatedBy(newID, principal.GetKind())
+		}
+	}
+
+	var placeholder = baseDAO.mainDb.get.QueryPlaceholder()
+	var placeholderIndexed = baseDAO.mainDb.is.QueryPlaceholderIndexed()
+	var queryBuilder strings.Builder
+
+	model := modelFor(baseDAO.modelName)
+	createdByFieldColumn := model.getField(boFieldCreatedByID).getColumnName()
+	creatorKindFieldColumn := model.getField(boFieldCreatorKind).getColumnName()
+
+	for kind, ids := range idsByKind {
+		for start := 0; start < len(ids); start += batchSize {
+			batchIDs := ids[start:min(start+batchSize, len(ids))]
+			batchArgs := make([]any, 0, len(batchIDs)+1)
+			batchArgs = append(batchArgs, int(kind))
+
+			queryBuilder.Reset()
+			queryBuilder.WriteString("UPDATE ")
+			queryBuilder.WriteString(ctx.Table)
+			queryBuilder.WriteString(" SET ")
+			queryBuilder.WriteString(createdByFieldColumn)
+			queryBuilder.WriteString(" = id, ")
+			queryBuilder.WriteString(creatorKindFieldColumn)
+			queryBuilder.WriteString(" = ")
+			queryBuilder.WriteString(placeholder)
+			if placeholderIndexed {
+				queryBuilder.WriteString("1")
+			}
+			queryBuilder.WriteString(" WHERE id IN (")
+			for i, id := range batchIDs {
+				if i > 0 {
+					queryBuilder.WriteString(", ")
+				}
+				queryBuilder.WriteString(placeholder)
+				if placeholderIndexed {
+					queryBuilder.WriteString(strconv.Itoa(i + 2))
+				}
+				batchArgs = append(batchArgs, int64(id))
+			}
+			queryBuilder.WriteString(") AND ")
+			queryBuilder.WriteString(createdByFieldColumn)
+			queryBuilder.WriteString(" = 0")
+
+			if _, err := baseDAO.Exec(nil, queryBuilder.String(), batchArgs...); err != nil {
+				return ErrorC(err, "Could not set the creator of the new principals in '%s'", ctx.Table)
+			}
+		}
+	}
+
+	return nil
 }
 
 // ------------------------------------------------------------------------------------------------
