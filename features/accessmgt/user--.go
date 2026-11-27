@@ -9,11 +9,11 @@ import (
 // Provides a partial implementation of the User business object
 type User struct {
 	Principal
-	Email     string               `json:"email,omitempty"      io:"i*" desc:"the %s's email address, which serves as her/his username"`
-	FirstName string               `json:"firstName,omitempty"  io:"i*" desc:"the %s's first name"`
-	LastName  string               `json:"lastName,omitempty"   io:"i*" desc:"the %s's last name"`
-	Profiles  []goald.IUserProfile `json:"profiles,omitempty"   io:"in" desc:"the list of profiles associated with the %s"`
-	FullName  string               `json:"fullName,omitempty"   io:"o*" desc:"the full name of the %s"`
+	Email     string               `json:"email,omitempty"     io:"i*" desc:"the %s's email address, which serves as her/his username"`
+	FirstName string               `json:"firstName,omitempty" io:"i*" desc:"the %s's first name"`
+	LastName  string               `json:"lastName,omitempty"  io:"i*" desc:"the %s's last name"`
+	Profiles  []goald.IUserProfile `json:"profiles,omitempty"  io:"in" desc:"the list of profiles associated with the %s"`
+	FullName  string               `json:"fullName,omitempty"  io:"o*" desc:"the full name of the %s"`
 }
 
 func init() {
@@ -32,5 +32,5 @@ func init() {
 	// a User can be a creator of her/himself
 	model.User().SetSelfCreate()
 
-	goald.SetAutoCRUD[*User](groupAUTH).SetAdminOnly()
+	goald.SetAutoCRUD[*User](groupAUTH).SetAdminOnly().SetCalledFromWebApp()
 }

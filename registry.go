@@ -3,5 +3,5 @@ package goald
 
 func init() {
 	In("goald").
-		Register(ForSearchParamValues(".", "2026-11-25T15:04:53+01:00"))
+		Register(ForSearchParamValues(".", "2026-11-27T15:54:11+01:00"))
 }

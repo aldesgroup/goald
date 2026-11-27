@@ -56,7 +56,9 @@ type iEndpoint interface {
 	isMultipleInput() bool
 	getInputOrParamsModel() IBusinessObjectModel
 	isCalledFromWebApp() bool
+	setCalledFromWebApp()
 	isCalledFromNativeApp() bool
+	setCalledFromNativeApp()
 	trimBodyLoggingTo() int
 	getGroup() *EndpointGroup
 	getOutputListLen(list any) int // the number of elements in a returned object list, whatever its concrete []ResourceType is
@@ -185,9 +187,16 @@ func (ep *endpoint[ResourceType]) getInputOrParamsModel() IBusinessObjectModel {
 func (ep *endpoint[ResourceType]) isCalledFromWebApp() bool {
 	return ep.calledFromWebApp
 }
+func (ep *endpoint[ResourceType]) setCalledFromWebApp() {
+	ep.calledFromWebApp = true
+}
 
 func (ep *endpoint[ResourceType]) isCalledFromNativeApp() bool {
 	return ep.calledFromNativeApp
+}
+
+func (ep *endpoint[ResourceType]) setCalledFromNativeApp() {
+	ep.calledFromNativeApp = true
 }
 
 func (ep *endpoint[ResourceType]) trimBodyLoggingTo() int {

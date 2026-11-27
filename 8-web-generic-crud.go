@@ -17,14 +17,34 @@ type endpointSet struct {
 	endpoints []iEndpoint
 }
 
+type endpointInSet interface {
+	setCalledFromWebApp()
+	setCalledFromNativeApp()
+}
+
 func (es *endpointSet) add(ep iEndpoint) {
 	es.endpoints = append(es.endpoints, ep)
 }
 
-func (es *endpointSet) SetAdminOnly() {
+func (es *endpointSet) SetAdminOnly() *endpointSet {
 	for _, ep := range es.endpoints {
 		ep.SetAdminOnly()
 	}
+	return es
+}
+
+func (es *endpointSet) SetCalledFromWebApp() *endpointSet {
+	for _, ep := range es.endpoints {
+		ep.(endpointInSet).setCalledFromWebApp()
+	}
+	return es
+}
+
+func (es *endpointSet) SetCalledFromNativeApp() *endpointSet {
+	for _, ep := range es.endpoints {
+		ep.(endpointInSet).setCalledFromNativeApp()
+	}
+	return es
 }
 
 // doSetAutoCRUD sets up the generic CRUD endpoints for the given business object type (BOTYPE).
@@ -44,7 +64,7 @@ func doSetAutoCRUD[BOTYPE IBusinessObject, QUERYPARAMVALUES ISearchParamValues](
 
 	epSet := &endpointSet{}
 
-	epSet.add(GenericHandleCreate[BOTYPE](group))
+	epSet.add(GenericHandleCreate[BOTYPE](group).SetCalledFromNativeApp())
 	epSet.add(GenericHandleRead[BOTYPE](group, readLoadingCfg))
 	epSet.add(GenericHandleUpdate[BOTYPE](group))
 	if addHandleList {
