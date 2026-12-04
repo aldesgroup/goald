@@ -44,12 +44,18 @@ func (thisServer *server) generateAllExternalModels(destdir string, regen bool, 
 	// scanning for BOs involved in endpoints used from the web app
 	for _, ep := range restRegistry.endpoints {
 		if (isWebapp && ep.isCalledFromWebApp()) || (!isWebapp && ep.isCalledFromNativeApp()) {
+
 			// generating the model for the endpoint resource
-			thisServer.generateExternalModel(destdir, ep, false, enums, regen, isWebapp)
+			thisServer.generateExternalModel(destdir, ep, ep.getResourceModel(), enums, regen, isWebapp)
 
 			// if the endpoint admits a BO as an input (body or URL params), then we also need the model in the webapp
 			if ep.getInputOrParamsModel() != nil {
-				thisServer.generateExternalModel(destdir, ep, true, enums, regen, isWebapp)
+				thisServer.generateExternalModel(destdir, ep, ep.getInputOrParamsModel(), enums, regen, isWebapp)
+			}
+
+			// now dealing with all the BO models returned by the endpoint, as the loading config may require them
+			for _, model := range extractModels(ep.getLoadingConfig()) {
+				thisServer.generateExternalModel(destdir, ep, model, enums, regen, isWebapp)
 			}
 		}
 	}
@@ -71,10 +77,8 @@ func (ctx *codeContext) getEnumType(field IField) string {
 	return ctx.bObjType.FieldByName(field.GetName()).Type().Name()
 }
 
-func (thisServer *server) generateExternalModel(destdir string, ep iEndpoint, useInputModel bool,
+func (thisServer *server) generateExternalModel(destdir string, ep iEndpoint, boModel IBusinessObjectModel,
 	enums map[string]IEnum, regen bool, isWebapp bool) {
-	// which model to generate?
-	boModel := core.IfThenElse(useInputModel, ep.getInputOrParamsModel(), ep.getResourceModel())
 
 	// already done this?
 	if handledModels[boModel] {

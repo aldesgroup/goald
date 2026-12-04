@@ -31,15 +31,12 @@ type IBusinessObjectModel interface {
 	AddUniqueCombination(props ...IBusinessObjectProperty) // to indicate that a combination of properties must be unique in the DB
 	SetAutoCRUD()                                          // to automatically start the generic CRUD endpoints for this business object model
 	SetMaxListSize(int)                                    // to set the maximum number of items that can be listed for this business object model
-	SetListLoadingConfig(loadingConfig ILoadingConfig)     // to set the loading config suitable for loading lists of this business object type
 	SetSelfCreate()                                        // to indicate that instances of this model can be self-created (e.g., principals creating themselves)
-
-	// // access to generic properties (fields & relationships)
-	// ID() IField
 
 	// private methods
 	setName(name utils.ModelName)
 	isAbstract() bool
+	isOrExtends(modelName utils.ModelName) bool // true if this is the given model, or if it inherits (by embedding) some of its properties
 	isPersistedHere() bool
 	isNotPersisted() bool
 	getInDB() *DB
@@ -77,11 +74,6 @@ type IBusinessObjectModel interface {
 
 	// this makes each model aware of its source, and capable of instantiating new business objects of its type
 	IBusinessObjectModelSource
-
-	// defining special load configurations for this model
-	ReadNoRelationship() ILoadingConfig   // returns a loading config that loads only the model's own properties, and no relationships
-	ReadWithFirstLayer() ILoadingConfig   // returns a loading config that loads only the direct relationships of this business object type
-	getListLoadingConfig() ILoadingConfig // returns a loading config suitable for loading lists of this business object type
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -111,7 +103,6 @@ type businessObjectModel struct {
 	childToParentRelationship        *Relationship                        // if this model is a child in a parent-child relationship, then this is the relationship to the parent
 	relationshipsWithRequiredBackref []*Relationship                      // all the relationships through which the target BOs cannot be persisted without a backref to this BO
 	maxListSize                      int                                  // the maximum number of items that can be listed for this business object model
-	listLoadingConfig                ILoadingConfig                       // the loading config suitable for loading lists of this business object type
 	naturalName                      string                               // the natural name of the business object model, used for display purposes
 	selfCreate                       bool                                 // if true, then instances of this model can be self-created (e.g., principals creating themselves)
 }
@@ -201,10 +192,6 @@ func (boModel *businessObjectModel) SetMaxListSize(maxListSize int) {
 	boModel.maxListSize = maxListSize
 }
 
-func (boModel *businessObjectModel) SetListLoadingConfig(loadingConfig ILoadingConfig) {
-	boModel.listLoadingConfig = loadingConfig
-}
-
 func (boModel *businessObjectModel) SetSelfCreate() {
 	boModel.selfCreate = true
 }
@@ -227,6 +214,26 @@ func (boModel *businessObjectModel) isAbstract() bool {
 
 func (boModel *businessObjectModel) isNotPersisted() bool {
 	return boModel.inNoDB
+}
+
+func (boModel *businessObjectModel) isOrExtends(modelName utils.ModelName) bool {
+	if boModel.name == modelName {
+		return true
+	}
+
+	// an embedded model's properties are inherited, but they still remember where they've been declared
+	for _, field := range boModel.getFields() {
+		if field.getDeclaringBO() == modelName {
+			return true
+		}
+	}
+	for _, rel := range boModel.getRelationships() {
+		if rel.getDeclaringBO() == modelName {
+			return true
+		}
+	}
+
+	return false
 }
 
 func (boModel *businessObjectModel) getInDB() *DB {
@@ -331,10 +338,6 @@ func (boModel *businessObjectModel) getMaxListSize() int {
 	}
 
 	return boModel.maxListSize
-}
-
-func (boModel *businessObjectModel) getListLoadingConfig() ILoadingConfig {
-	return boModel.listLoadingConfig
 }
 
 func (boModel *businessObjectModel) getNaturalName() string {

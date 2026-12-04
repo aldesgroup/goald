@@ -102,6 +102,11 @@ func (bo *Device) GetModelName() utils.ModelName {
 	return "Device"
 }
 
+// returning whether this Device is nil; works even on a nil pointer, which a nil check on the interface wouldn't detect
+func (bo *Device) IsNil() bool {
+	return bo == nil
+}
+
 // ------------------------------------------------------------------------------------------------
 // Property values <-> string conversion
 // ------------------------------------------------------------------------------------------------
@@ -137,7 +142,7 @@ func (bo *Device) GetValueAsString(propertyName string) string {
 }
 
 // setting a property's value with a given string value, without using reflection
-func (bo *Device) SetValueAsString(propertyName string, valueAsString string) error {
+func (bo *Device) SetValueAsString(propertyName string, valueAsString string) goald.Error {
 	switch propertyName {
 	case "CreatedByID":
 		bo.CreatedByID = goald.BObjID(core.StringToInt64(valueAsString, "CreatedByID"))
@@ -166,7 +171,7 @@ func (bo *Device) SetValueAsString(propertyName string, valueAsString string) er
 		bo.StatusString = valueAsString
 	}
 
-	return goald.Error("[SetValueAsString] Unknown property: %T.%s", bo, propertyName)
+	return goald.TechError("[SetValueAsString] Unknown property: %T.%s", bo, propertyName)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -188,51 +193,51 @@ func (bo *Device) SetParent(parent goald.IBusinessObject) {
 }
 
 // setting a single-valued relationship's target, given the relationship's name, without using reflection
-func (bo *Device) SetRelationshipValue(relationshipName string, value goald.IBusinessObject) error {
+func (bo *Device) SetRelationshipValue(relationshipName string, value goald.IBusinessObject) goald.Error {
 	switch relationshipName {
 
 	}
 
-	return goald.Error("[SetRelationshipValue] Unknown or non-single-valued relationship: %T.%s", bo, relationshipName)
+	return goald.TechError("[SetRelationshipValue] Unknown or non-single-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // appending a target to a multi-valued relationship, given the relationship's name, without using reflection
-func (bo *Device) AddRelationshipValue(relationshipName string, value goald.IBusinessObject) error {
+func (bo *Device) AddRelationshipValue(relationshipName string, value goald.IBusinessObject) goald.Error {
 	switch relationshipName {
 	case "AssociatedUsers":
 		targetValue, ok := value.(goald.IUser)
 		if !ok {
-			return goald.Error("Expected a value of type 'goald.IUser' for 'Device.AssociatedUsers', got %T", value)
+			return goald.TechError("Expected a value of type 'goald.IUser' for 'Device.AssociatedUsers', got %T", value)
 		}
 		bo.AssociatedUsers = append(bo.AssociatedUsers, targetValue)
 		return nil
 	}
 
-	return goald.Error("[AddRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return goald.TechError("[AddRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // resetting a multi-valued relationship to an empty slice, given the relationship's name, without using reflection
-func (bo *Device) ClearRelationshipValue(relationshipName string) error {
+func (bo *Device) ClearRelationshipValue(relationshipName string) goald.Error {
 	switch relationshipName {
 	case "AssociatedUsers":
 		bo.AssociatedUsers = []goald.IUser{}
 		return nil
 	}
 
-	return goald.Error("[ClearRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return goald.TechError("[ClearRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // getting a single-valued relationship's target, given the relationship's name, without using reflection
-func (bo *Device) GetSingleRelationshipValue(relationshipName string) (goald.IBusinessObject, error) {
+func (bo *Device) GetSingleRelationshipValue(relationshipName string) (goald.IBusinessObject, goald.Error) {
 	switch relationshipName {
 
 	}
 
-	return nil, goald.Error("[GetSingleRelationshipValue]Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return nil, goald.TechError("[GetSingleRelationshipValue]Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // getting a multi-valued relationship's targets, given the relationship's name, without using reflection
-func (bo *Device) GetMultipleRelationshipValue(relationshipName string) ([]goald.IBusinessObject, error) {
+func (bo *Device) GetMultipleRelationshipValue(relationshipName string) ([]goald.IBusinessObject, goald.Error) {
 	switch relationshipName {
 	case "AssociatedUsers":
 		associatedUsers := make([]goald.IBusinessObject, len(bo.AssociatedUsers))
@@ -242,7 +247,7 @@ func (bo *Device) GetMultipleRelationshipValue(relationshipName string) ([]goald
 		return associatedUsers, nil
 	}
 
-	return nil, goald.Error("[GetMultipleRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return nil, goald.TechError("[GetMultipleRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -250,15 +255,15 @@ func (bo *Device) GetMultipleRelationshipValue(relationshipName string) ([]goald
 // ------------------------------------------------------------------------------------------------
 
 // checking a business object's general validity, without using reflection
-func (bo *Device) IsModelValid() error {
+func (bo *Device) IsModelValid() goald.Error {
 	if _, isLegitValue := bo.CreatorKind.Values()[bo.CreatorKind.Val()]; !isLegitValue {
-		return goald.Error("Invalid value '%d' for 'Device.CreatorKind'", bo.CreatorKind.Val())
+		return goald.FuncError("Invalid value '%d' for 'Device.CreatorKind'", bo.CreatorKind.Val())
 	}
 	if _, isLegitValue := bo.ModifierKind.Values()[bo.ModifierKind.Val()]; !isLegitValue {
-		return goald.Error("Invalid value '%d' for 'Device.ModifierKind'", bo.ModifierKind.Val())
+		return goald.FuncError("Invalid value '%d' for 'Device.ModifierKind'", bo.ModifierKind.Val())
 	}
 	if _, isLegitValue := bo.Status.Values()[bo.Status.Val()]; !isLegitValue {
-		return goald.Error("Invalid value '%d' for 'Device.Status'", bo.Status.Val())
+		return goald.FuncError("Invalid value '%d' for 'Device.Status'", bo.Status.Val())
 	}
 
 	return nil
@@ -287,7 +292,26 @@ func (bo *Device) DiffWith(other goald.IBusinessObject, forLinks map[string]bool
 // ------------------------------------------------------------------------------------------------
 
 // removing any cycles from the business object, without using reflection
-func (bo *Device) RemoveCycles() {
+func (bo *Device) WithRemovedCycles(visits *goald.CycleVisits) goald.IBusinessObject {
+	// this object is already being walked up the path: we're closing a cycle, so we cut it with a bare object
+	if visits.IsVisiting(bo) {
+		return visits.StubFor(bo)
+	}
+
+	// no need to walk again an object that's been fully walked already, e.g. a target shared by several objects
+	if visits.IsDone(bo) {
+		return bo
+	}
+
+	visits.StartVisiting(bo)
+
+	for i, target := range bo.AssociatedUsers {
+		bo.AssociatedUsers[i] = target.WithRemovedCycles(visits).(goald.IUser)
+	}
+
+	visits.EndVisiting(bo)
+
+	return bo
 }
 
 // setting the models names on all the business objects associated with this one

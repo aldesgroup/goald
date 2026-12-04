@@ -41,6 +41,7 @@ func NewBaseConfig() *serverConfig {
 type serverConfig struct {
 	AppName string
 	AppDesc string
+	Version string
 	Port    int
 	EnvType string // LOCAL, SANDBOX, STAGING, PRODUCTION
 	Logging *struct {
@@ -51,12 +52,12 @@ type serverConfig struct {
 		// tech props
 		resolvedLogLevel slog.Level
 	}
-	DBServers       map[string]*dbconn.DbServerConfig
+	Admins          []string                            // admin users, identified by their email
+	DBServers       map[string]*dbconn.DbServerConfig   // database server configurations, keyed by server name
 	AuthDisabled    bool                                // whether authentication is disabled entirely; used for libraries mainly
 	AuthProviders   map[auth.Realm]*auth.ProviderConfig // authentication realms, e.g. "default" -> its provider config; entirely optional
 	AuthTokenHeader string                              // header carrying the user's bearer token when a gateway keeps "Authorization" for its own token; defaults to "Authorization"
-	DataLoaders     map[string]map[string]string
-	Version         string
+	DataLoaders     map[string]map[string]string        // data loader configurations, keyed by loader name and its properties
 
 	// technical props
 	resolvedEnvType core.EnvType
@@ -159,6 +160,11 @@ func readAndCheckConfig(fromPath string, resolveSecretValues bool) IServerConfig
 		if providerCfg.Type == "" {
 			core.PanicMsg("Auth realm '%s' has no provider type defined", realmID)
 		}
+	}
+
+	// making sure all the admin emails are lower-case
+	for i, adminEmail := range baseConfig.Admins {
+		baseConfig.Admins[i] = strings.ToLower(adminEmail)
 	}
 
 	return configObj

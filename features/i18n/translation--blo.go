@@ -1,6 +1,7 @@
 package i18n
 
 import (
+	"github.com/aldesgroup/goald"
 	g "github.com/aldesgroup/goald"
 )
 
@@ -17,20 +18,20 @@ var allTranslations map[Language]map[string][]*Translation
 // the different languages Goald applications can manage
 // ------------------------------------------------------------------------------------------------
 
-func getTranslations(_ g.BloContext, langStr, namespace, key string) ([]*Translation, error) {
+func getTranslations(_ g.BloContext, langStr, namespace, key string) ([]*Translation, goald.Error) {
 	if allTranslations == nil {
-		return nil, g.Error("The translations have not been loaded!")
+		return nil, g.TechError("The translations have not been loaded!")
 	}
 
 	// the language has to be known
 	lang := LanguageFrom(langStr)
 	if lang == LanguageUNDEFINED {
-		return nil, g.Error("Unhandled language: '%s'", langStr)
+		return nil, g.FuncError("Unhandled language: '%s'", langStr)
 	}
 
 	// the namespace cannot be empty - at least for now
 	if namespace == "" {
-		return nil, g.Error("The 'Namespace' has to be provided!")
+		return nil, g.FuncError("The 'Namespace' has to be provided!")
 	}
 
 	translationsForLang := allTranslations[lang]

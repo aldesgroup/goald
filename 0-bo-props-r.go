@@ -182,6 +182,16 @@ func (r *Relationship) getTargetModelNames() []utils.ModelName {
 	return r.targetModelNames
 }
 
+// returns the list of the models of the BOs pointed by this relationship, resolving it if needed
+// WARNING: don't use it at init time, as the underlying models might not be fully initialized yet
+func (r *Relationship) getTargetModels() (result []IBusinessObjectModel) {
+	for _, modelName := range r.getTargetModelNames() {
+		result = append(result, modelFor(modelName, true))
+	}
+
+	return result
+}
+
 // returns the name of the unique target BO pointed by this relationship, or an error message if there is no unique target
 // WARNING: don't use it at init time, as the underlying models might not be fully initialized yet
 func (r *Relationship) getUniqueTargetName() utils.ModelName {
@@ -358,4 +368,14 @@ func (r *Relationship) getBackRefName() string {
 // If this relationship has a unique concrete target type, then this returns a new instance of that target type
 func (r *Relationship) NewTarget() IBusinessObject {
 	return NewBusinessObject(r.getUniqueTargetName(), 0)
+}
+
+// Like NewTarget, but returns false instead of panicking when the relationship has no concrete target at all, e.g. a
+// polymorphic relationship that no application has implemented yet. Several targets still panic, as that's ambiguous.
+func (r *Relationship) NewTargetIfAny() (IBusinessObject, bool) {
+	if len(r.getTargetModelNames()) == 0 {
+		return nil, false
+	}
+
+	return r.NewTarget(), true
 }

@@ -13,6 +13,10 @@ import (
 	"github.com/aldesgroup/goald/features/hstatus"
 )
 
+// ------------------------------------------------------------------------------------------------
+// Helper structs
+// ------------------------------------------------------------------------------------------------
+
 type endpointSet struct {
 	endpoints []iEndpoint
 }
@@ -47,28 +51,58 @@ func (es *endpointSet) SetCalledFromNativeApp() *endpointSet {
 	return es
 }
 
+type crudOptions struct {
+	epGroup          *EndpointGroup
+	withList         bool
+	readLoadingCfg   LoadingConfigGetter
+	listLoadingCfg   LoadingConfigGetter
+	searchLoadingCfg LoadingConfigGetter
+}
+
+func InGroup(group *EndpointGroup) *crudOptions {
+	return &crudOptions{
+		epGroup: group,
+	}
+}
+
+func (thisOpt *crudOptions) AllowListing() *crudOptions {
+	thisOpt.withList = true
+	return thisOpt
+}
+
+func (thisOpt *crudOptions) disableListing() *crudOptions {
+	thisOpt.withList = false
+	return thisOpt
+}
+
+func (thisOpt *crudOptions) ReadBObjsWith(loading LoadingConfigGetter) *crudOptions {
+	thisOpt.readLoadingCfg = loading
+	return thisOpt
+}
+
+func (thisOpt *crudOptions) ListBObjsWith(loading LoadingConfigGetter) *crudOptions {
+	thisOpt.listLoadingCfg = loading
+	return thisOpt
+}
+
+func (thisOpt *crudOptions) SearchBObjsWith(loading LoadingConfigGetter) *crudOptions {
+	thisOpt.searchLoadingCfg = loading
+	return thisOpt
+}
+
+// ------------------------------------------------------------------------------------------------
+// Allowing several generic CRUD operations at once
+// ------------------------------------------------------------------------------------------------
+
 // doSetAutoCRUD sets up the generic CRUD endpoints for the given business object type (BOTYPE).
-func doSetAutoCRUD[BOTYPE IBusinessObject, QUERYPARAMVALUES ISearchParamValues](addHandleList bool, group *EndpointGroup,
-	loadReadBObjWith ...ILoadingConfig) *endpointSet {
-
-	// dealing with the optinal loading config for reading business objects
-	var readLoadingCfg ILoadingConfig
-	if len(loadReadBObjWith) > 1 {
-		core.PanicMsg("SetAutoCRUD: only 1 default loading config for read business objects is allowed, but %d were provided", len(loadReadBObjWith))
-	}
-	if len(loadReadBObjWith) > 0 {
-		readLoadingCfg = loadReadBObjWith[0]
-	} else {
-		readLoadingCfg = modelFor((*new(BOTYPE)).GetModelName(), true).ReadWithFirstLayer()
-	}
-
+func doSetAutoCRUD[BOTYPE IBusinessObject, QUERYPARAMVALUES ISearchParamValues](opts *crudOptions) *endpointSet {
 	epSet := &endpointSet{}
 
-	epSet.add(GenericHandleCreate[BOTYPE](group).SetCalledFromNativeApp())
-	epSet.add(GenericHandleRead[BOTYPE](group, readLoadingCfg))
-	epSet.add(GenericHandleUpdate[BOTYPE](group))
-	if addHandleList {
-		epSet.add(GenericHandleList[BOTYPE, QUERYPARAMVALUES](group))
+	epSet.add(GenericHandleCreate[BOTYPE](opts.epGroup))
+	epSet.add(GenericHandleRead[BOTYPE](opts.epGroup, opts.readLoadingCfg))
+	epSet.add(GenericHandleUpdate[BOTYPE](opts.epGroup))
+	if opts.withList {
+		epSet.add(GenericHandleList[BOTYPE, QUERYPARAMVALUES](opts.epGroup, opts.listLoadingCfg))
 	}
 
 	return epSet
@@ -76,32 +110,40 @@ func doSetAutoCRUD[BOTYPE IBusinessObject, QUERYPARAMVALUES ISearchParamValues](
 
 // SetAutoCRUD sets up the generic CRUD endpoints for the given business object type (BOTYPE),
 // plus a basic list endpoint with pagination parameters
-func SetAutoCRUD[BOTYPE IBusinessObject](group *EndpointGroup, loadReadBObjWith ...ILoadingConfig) *endpointSet {
-	return doSetAutoCRUD[BOTYPE, *SearchParamValues](true, group, loadReadBObjWith...)
+func SetAutoCRUD[BOTYPE IBusinessObject](opts *crudOptions) *endpointSet {
+	return doSetAutoCRUD[BOTYPE, *SearchParamValues](opts.AllowListing())
 }
 
 // SetAutoCRUDL sets up the generic CRUD endpoints for the given business object type (BOTYPE),
 // plus a basic list endpoint with a specific query parameter type.
 // QV represents the type of the query parameter values for the list endpoint.
-func SetAutoCRUDL[BOTYPE IBusinessObject, QV ISearchParamValues](group *EndpointGroup, loadReadBObjWith ...ILoadingConfig) *endpointSet {
-	return doSetAutoCRUD[BOTYPE, QV](true, group, loadReadBObjWith...)
+func SetAutoCRUDL[BOTYPE IBusinessObject, QV ISearchParamValues](opts *crudOptions) *endpointSet {
+	return doSetAutoCRUD[BOTYPE, QV](opts.AllowListing())
 }
 
 // SetAutoCRUDS sets up the generic CRUDS endpoints for the given business object type (BOTYPE)
-func SetAutoCRUDS[BO IBusinessObject, QV ISearchParamValues](group *EndpointGroup, searchQuery *query[BO, QV], loadReadBObjWith ...ILoadingConfig) *endpointSet {
-	epSet := doSetAutoCRUD[BO, QV](false, group, loadReadBObjWith...)
-	epSet.add(GenericHandleSearch[BO, QV](group, searchQuery))
+func SetAutoCRUDS[BO IBusinessObject, QV ISearchParamValues](opts *crudOptions, searchQuery *query[BO, QV]) *endpointSet {
+	epSet := doSetAutoCRUD[BO, QV](opts.disableListing())
+	epSet.add(GenericHandleSearch[BO, QV](opts.epGroup, searchQuery, opts.searchLoadingCfg))
 	return epSet
 }
 
+// ------------------------------------------------------------------------------------------------
+// Generic CRUD operations
+// ------------------------------------------------------------------------------------------------
+
 // GenericHandleSearch creates a new endpoint for searching for instances of the given business object type (BOTYPE).
-func GenericHandleSearch[BOTYPE IBusinessObject, QUERYPARAMVALUES ISearchParamValues](group *EndpointGroup, query IQuery) *manyForOneEndpoint[QUERYPARAMVALUES, BOTYPE] {
+func GenericHandleSearch[BOTYPE IBusinessObject, QUERYPARAMVALUES ISearchParamValues](group *EndpointGroup,
+	query IQuery, searchBObjsWith LoadingConfigGetter) *manyForOneEndpoint[QUERYPARAMVALUES, BOTYPE] {
+
+	searchLoadingCfg := core.IfThenElse(searchBObjsWith == nil, WithFirstLayerOf[BOTYPE](), searchBObjsWith)
+
 	ep := GetManyWithParams(
 		// new (anonym) handler function here
 		func(webCtx WebContext, queryParamValues QUERYPARAMVALUES) ([]BOTYPE, hstatus.Code, string) {
 
 			// calling the Business LOgic (BLO) for business object search
-			results, errSearch := SearchBusinessObjects(webCtx.GetBloContext(), query, queryParamValues, query.getLoadingConfig())
+			results, errSearch := SearchBusinessObjects(webCtx.GetBloContext(), query, queryParamValues, webCtx.GetResourceLoadingConfig())
 			if errSearch != nil {
 				return nil, hstatus.InternalServerError, fmt.Sprintf("Failed searching for '%s' instances: %s", query.getSearchedObjectsModel().GetName(), errSearch)
 			}
@@ -115,7 +157,7 @@ func GenericHandleSearch[BOTYPE IBusinessObject, QUERYPARAMVALUES ISearchParamVa
 			return AllCastAndCleaned[BOTYPE](results), hstatus.OK, fmt.Sprintf("Found %d '%s' instances", len(results), query.getSearchedObjectsModel().GetName())
 		},
 		// passing the loading type
-		query.getLoadingConfig())
+		searchLoadingCfg)
 
 	ep.Label(fmt.Sprintf("Search for %s instances", ep.getResourceModel().GetName()))
 	ep.Description(fmt.Sprintf("Searches for %s instances in the database using URL query parameters", ep.getResourceModel().GetName()))
@@ -150,7 +192,7 @@ func GenericHandleCreate[BOTYPE IBusinessObject](group *EndpointGroup) *manyForM
 			return AllCleaned(inputs), hstatus.Created, fmt.Sprintf("Created %d new '%T' instances", len(inputs), inputs[0])
 		},
 		// not loading anything in this
-		nil)
+		WithOnlyFieldsOf[BOTYPE]())
 
 	ep.Label(fmt.Sprintf("Create a new %s", ep.getResourceModel().GetName()))
 	ep.Description(fmt.Sprintf("Performs controls and saves the given %s instance in the database", ep.getResourceModel().GetName()))
@@ -160,10 +202,11 @@ func GenericHandleCreate[BOTYPE IBusinessObject](group *EndpointGroup) *manyForM
 }
 
 // GenericHandleRead creates a new endpoint for reading one instance of the given business object type (BOTYPE).
-func GenericHandleRead[BOTYPE IBusinessObject](group *EndpointGroup, loadReadBObjWith ILoadingConfig) *oneForNoneEndpoint[BOTYPE] {
+func GenericHandleRead[BOTYPE IBusinessObject](group *EndpointGroup, readBObjWith LoadingConfigGetter) *oneForNoneEndpoint[BOTYPE] {
 
 	boModelName := (*new(BOTYPE)).GetModelName()
 	boModel := modelFor(boModelName, true)
+	readLoadingCfg := core.IfThenElse(readBObjWith == nil, WithFirstLayerOf[BOTYPE](), readBObjWith)
 
 	ep := GetOne(
 		// new (anonym) handler function here
@@ -185,7 +228,7 @@ func GenericHandleRead[BOTYPE IBusinessObject](group *EndpointGroup, loadReadBOb
 			output := NewBusinessObject(boModelName, BObjID(id)).(BOTYPE)
 
 			// calling the Business LOgic (BLO) for business object reading
-			if errRead := ReadBusinessObjects(webCtx.GetBloContext(), loadReadBObjWith, output); errRead != nil {
+			if errRead := ReadBusinessObjects(webCtx.GetBloContext(), webCtx.GetResourceLoadingConfig(), output); errRead != nil {
 				if errors.Is(errRead, ErrBoNotFound) {
 					return zero, hstatus.NotFound, fmt.Sprintf("Could not find a '%s' instance with ID '%d'", boModelName, id)
 				}
@@ -196,7 +239,7 @@ func GenericHandleRead[BOTYPE IBusinessObject](group *EndpointGroup, loadReadBOb
 			return Cleaned(output), hstatus.OK, fmt.Sprintf("Read a '%s' instance with ID '%d'", boModelName, id)
 		},
 		// passing the loading config
-		loadReadBObjWith)
+		readLoadingCfg)
 
 	ep.TargetWith(boModel.getIdField())
 	ep.Label(fmt.Sprintf("Read a %s instance", ep.getResourceModel().GetName()))
@@ -219,7 +262,7 @@ func GenericHandleUpdate[BOTYPE IBusinessObject](group *EndpointGroup) *manyForM
 			// checking the input first
 			for _, input := range inputs {
 				if errValidate := input.IsModelValid(); errValidate != nil {
-					return inputs, hstatus.BadRequest, fmt.Sprintf("Invalid input for creating a new '%T' instance: %s", input, errValidate)
+					return inputs, hstatus.BadRequest, fmt.Sprintf("Invalid input for updating a '%T' instance: %s", input, errValidate)
 				}
 			}
 
@@ -232,7 +275,7 @@ func GenericHandleUpdate[BOTYPE IBusinessObject](group *EndpointGroup) *manyForM
 			return AllCleaned(inputs), hstatus.OK, fmt.Sprintf("Updated %d '%T' instances", len(inputs), inputs[0])
 		},
 		// not loading anything in this
-		nil)
+		WithOnlyFieldsOf[BOTYPE]())
 
 	ep.Label(fmt.Sprintf("Update existing %s instances", ep.getResourceModel().GetName()))
 	ep.Description(fmt.Sprintf("Performs controls and updates the given %s instances in the database", ep.getResourceModel().GetName()))
@@ -242,18 +285,17 @@ func GenericHandleUpdate[BOTYPE IBusinessObject](group *EndpointGroup) *manyForM
 }
 
 // GenericHandleList creates a new endpoint for searching for instances of the given business object type (BOTYPE).
-func GenericHandleList[BOTYPE IBusinessObject, QUERYPARAMVALUES ISearchParamValues](group *EndpointGroup) *manyForOneEndpoint[QUERYPARAMVALUES, BOTYPE] {
-	boModelName := (*new(BOTYPE)).GetModelName()
-	boModel := modelFor(boModelName, true)
-	loadingConf := core.IfThenElse(boModel.getListLoadingConfig() != nil, boModel.getListLoadingConfig(), boModel.ReadNoRelationship())
-	query := Find[BOTYPE, QUERYPARAMVALUES](loadingConf)
+func GenericHandleList[BOTYPE IBusinessObject, QUERYPARAMVALUES ISearchParamValues](group *EndpointGroup, listBObjWith LoadingConfigGetter) *manyForOneEndpoint[QUERYPARAMVALUES, BOTYPE] {
+
+	listLoadingCfg := core.IfThenElse(listBObjWith == nil, WithOnlyFieldsOf[BOTYPE](), listBObjWith)
+	query := Find[BOTYPE, QUERYPARAMVALUES]()
 
 	ep := GetManyWithParams(
 		// new (anonym) handler function here
 		func(webCtx WebContext, queryParamValues QUERYPARAMVALUES) ([]BOTYPE, hstatus.Code, string) {
 
 			// calling the Business LOgic (BLO) for business object search
-			results, errSearch := SearchBusinessObjects(webCtx.GetBloContext(), query, queryParamValues, query.getLoadingConfig())
+			results, errSearch := SearchBusinessObjects(webCtx.GetBloContext(), query, queryParamValues, webCtx.GetResourceLoadingConfig())
 			if errSearch != nil {
 				return nil, hstatus.InternalServerError, fmt.Sprintf("Failed retrieving '%s' instances: %s", query.getSearchedObjectsModel().GetName(), errSearch)
 			}
@@ -267,7 +309,7 @@ func GenericHandleList[BOTYPE IBusinessObject, QUERYPARAMVALUES ISearchParamValu
 			return AllCastAndCleaned[BOTYPE](results), hstatus.OK, fmt.Sprintf("Found %d '%s' instances", len(results), query.getSearchedObjectsModel().GetName())
 		},
 		// passing the loading type
-		query.getLoadingConfig())
+		listLoadingCfg)
 
 	ep.Label(fmt.Sprintf("List %s instances", ep.getResourceModel().GetName()))
 	ep.Description(fmt.Sprintf("Retrieves %s instances from the database", ep.getResourceModel().GetName()))

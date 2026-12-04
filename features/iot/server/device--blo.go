@@ -56,7 +56,7 @@ func getDevice(serial string) *iot.Device {
 // if needed
 // ----------------------------------------------------------------------------
 
-func doLinkDevice(bloContext g.BloContext, model, serial string, userID int) (*iot.Device, error) {
+func doLinkDevice(bloContext g.BloContext, model, serial string, userID int) (*iot.Device, goald.Error) {
 	// // does this user exist?
 	// user := iot.GetUser(userID)
 	// if user == nil {

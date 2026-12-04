@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	core "github.com/aldesgroup/corego"
 	"github.com/aldesgroup/goald/features/hstatus"
 	"github.com/aldesgroup/goald/features/reflection"
 	"github.com/aldesgroup/goald/features/utils"
@@ -42,36 +43,37 @@ func NewEndpointGroup(name string, description string) *EndpointGroup {
 // ------------------------------------------------------------------------------------------------
 
 type iEndpoint interface {
-	getMethod() string
-	getResourceModel() IBusinessObjectModel
-	getIDProps() []IField
-	getOperationPath(includeIdOrRefName bool) string // e.g. /rest/document/reduce/:id if includeIdOrRefName = true, /rest/document/reduce otherwise
-	getPathAsString() string                         // e.g. GET /rest/document/reduce/:id
-	getLabel() string
-	getDescription() string
-	getLoadingConfig() ILoadingConfig
-	isMultipleOutput() bool
-	hasBodyOrParamsInput() bool
-	isBodyInputRequired() bool
-	isMultipleInput() bool
-	getInputOrParamsModel() IBusinessObjectModel
-	isCalledFromWebApp() bool
-	setCalledFromWebApp()
-	isCalledFromNativeApp() bool
-	setCalledFromNativeApp()
-	trimBodyLoggingTo() int
-	getGroup() *EndpointGroup
-	getOutputListLen(list any) int // the number of elements in a returned object list, whatever its concrete []ResourceType is
-	isPublic() bool                // if true, this endpoint can be called without authentication
-	isPermitted() bool             // if true, the current user is allowed to call this endpoint
-	isAdminOnly() bool             // if true, this endpoint can only be called by admin users
-	SetAdminOnly()                 // marks this endpoint as admin-only
-	returnOne(webCtx WebContext) (any, hstatus.Code, string)
-	returnMany(webCtx WebContext) (any, hstatus.Code, string)
-	returnOneForOne(webCtx WebContext, input any) (any, hstatus.Code, string)
-	returnOneForMany(webCtx WebContext, inputs any) (any, hstatus.Code, string)
-	returnManyForOne(webCtx WebContext, input any) (any, hstatus.Code, string)
-	returnManyForMany(webCtx WebContext, inputs any) (any, hstatus.Code, string)
+	getMethod() string                                                           // returns the HTTP method of the endpoint (e.g., GET, POST, PUT, DELETE)
+	getResourceModel() IBusinessObjectModel                                      // returns the model of the resource handled by this endpoint
+	getIDProps() []IField                                                        // returns the ID properties of the resource model, typically used to identify the resource uniquely
+	getOperationPath(includeIdOrRefName bool) string                             // returns the operation path, e.g., /rest/document/reduce/:id if includeIdOrRefName = true, /rest/document/reduce otherwise
+	getPathAsString() string                                                     // returns the full path as a string, e.g., GET /rest/document/reduce/:id
+	getLabel() string                                                            // returns the label of the endpoint
+	getDescription() string                                                      // returns the description of the endpoint
+	getLoadingConfig() ILoadingConfig                                            // returns the loading configuration of the endpoint
+	isMultipleOutput() bool                                                      // returns true if the endpoint produces multiple output items
+	hasBodyOrParamsInput() bool                                                  // returns true if the endpoint expects input in the body or as parameters
+	isBodyInputRequired() bool                                                   // returns true if the body input is required for this endpoint
+	isMultipleInput() bool                                                       // returns true if the endpoint accepts multiple input items
+	getInputOrParamsModel() IBusinessObjectModel                                 // returns the model for the input or parameters of the endpoint
+	isCalledFromWebApp() bool                                                    // returns true if the endpoint is called from a web application
+	setCalledFromWebApp()                                                        // marks the endpoint as being called from a web application
+	isCalledFromNativeApp() bool                                                 // returns true if the endpoint is called from a native application
+	setCalledFromNativeApp()                                                     // marks the endpoint as being called from a native application
+	trimBodyLoggingTo() int                                                      // returns the maximum number of characters to log for the body of the request/response
+	getGroup() *EndpointGroup                                                    // returns the group to which this endpoint belongs, if any
+	getOutputListLen(list any) int                                               // the number of elements in a returned object list, whatever its concrete []ResourceType is
+	isPublic() bool                                                              // if true, this endpoint can be called without authentication
+	isPermitted() bool                                                           // if true, the current user is allowed to call this endpoint
+	isAdminOnly() bool                                                           // if true, this endpoint can only be called by admin users
+	SetAdminOnly()                                                               // marks this endpoint as admin-only
+	returnOne(webCtx WebContext) (any, hstatus.Code, string)                     // returns a single object as the response
+	returnMany(webCtx WebContext) (any, hstatus.Code, string)                    // returns multiple objects as the response
+	returnOneForOne(webCtx WebContext, input any) (any, hstatus.Code, string)    // returns a single object for a single input
+	returnOneForMany(webCtx WebContext, inputs any) (any, hstatus.Code, string)  // returns a single object for multiple inputs
+	returnManyForOne(webCtx WebContext, input any) (any, hstatus.Code, string)   // returns multiple objects for a single input
+	returnManyForMany(webCtx WebContext, inputs any) (any, hstatus.Code, string) // returns multiple objects for multiple inputs
+	resolve()                                                                    // resolves the endpoint's configuration, preparing it for use
 }
 
 // an endpoint object is parametrized by the potential objects of type I,
@@ -86,6 +88,7 @@ type endpoint[ResourceType IBusinessObject] struct {
 	label                  string               // short label to describe the endpoint
 	description            string               // a bit longer text to describe the endpoint
 	multipleOutput         bool                 // if true, then the endpoint delivers arrays of BOs, rather than a single one
+	getLoadingConf         LoadingConfigGetter  // the getter for the loading configuration
 	loadingConf            ILoadingConfig       // how the returned resource(s) are loaded
 	bodyInputRequired      bool                 // if true, then we expect something in the request body
 	multipleInput          bool                 // if true, then we expect an array of BOs in the body, rather than a single one
@@ -98,6 +101,7 @@ type endpoint[ResourceType IBusinessObject] struct {
 	public                 bool                 // if true, this endpoint can be called without authentication (e.g. a login endpoint)
 	permitted              bool                 // if true, the current user is allowed to call this endpoint without explicit permissions
 	adminOnly              bool                 // if true, then only admin users can access this endpoint
+	// loadingConfOnce        sync.Once            // ensures the loading configuration is initialized only once
 }
 
 func (ep *endpoint[ResourceType]) getMethod() string {
@@ -158,6 +162,7 @@ func (ep *endpoint[ResourceType]) getDescription() string {
 }
 
 func (ep *endpoint[ResourceType]) getLoadingConfig() ILoadingConfig {
+	core.PanicMsgIf(ep.loadingConf == nil, "The loading configuration on endpoint '%s' is nil!", ep.getPathAsString())
 	return ep.loadingConf
 }
 
@@ -243,6 +248,17 @@ func (ep *endpoint[ResourceType]) returnManyForMany(webCtx WebContext, inputs an
 	panic("no generic implementation here")
 }
 
+func (ep *endpoint[ResourceType]) resolve() {
+	ep.loadingConf = ep.getLoadingConf()
+
+	// the loading config must be about the resource returned by the endpoint, and not about some other model
+	core.PanicMsgIf(ep.loadingConf == nil, "The loading config getter returned nil for endpoint '%s'", ep.getPathAsString())
+	loadedModel := ep.loadingConf.getRelationshipsOwner()
+	core.PanicMsgIf(!ep.getResourceModel().isOrExtends(loadedModel.GetName()),
+		"The loading config on endpoint '%s' is for model '%s', but this endpoint returns model '%s'",
+		ep.getPathAsString(), loadedModel.GetName(), ep.getResourceModel().GetName())
+}
+
 // ------------------------------------------------------------------------------------------------
 // Endpoint declaration & building
 // ------------------------------------------------------------------------------------------------
@@ -251,7 +267,7 @@ func (ep *endpoint[ResourceType]) returnManyForMany(webCtx WebContext, inputs an
 func newEndpoint[InputOrParamsType, ResourceType IBusinessObject](
 	multipleOutput bool,
 	method string,
-	loadingConf ILoadingConfig,
+	getLoadingConf LoadingConfigGetter,
 	bodyInputRequired bool,
 	multipleInput bool,
 	withURLParams bool,
@@ -263,16 +279,20 @@ func newEndpoint[InputOrParamsType, ResourceType IBusinessObject](
 		inputOrParamsModelName = utils.ModelName(reflection.TypeNameOf((*new(InputOrParamsType)), true))
 	}
 
-	return &endpoint[ResourceType]{
+	ep := &endpoint[ResourceType]{
 		method:                 method,
 		resourceModelName:      resourceModelName,
 		basePath:               strings.ToLower(string(resourceModelName)),
 		multipleOutput:         multipleOutput,
-		loadingConf:            loadingConf,
+		getLoadingConf:         getLoadingConf,
 		bodyInputRequired:      bodyInputRequired,
 		multipleInput:          multipleInput,
 		inputOrParamsModelName: inputOrParamsModelName,
 	}
+
+	core.PanicMsgIf(getLoadingConf == nil, "The loading config getter cannot be nil for endpoint: %s", ep.getPathAsString())
+
+	return ep
 }
 
 // Allows to add an additional path to the base path: /basepath[/additionalpath][/:targetedPropValue]
@@ -358,6 +378,7 @@ func (thisEndpoint *endpoint[ResourceType]) SetPublic() *endpoint[ResourceType] 
 }
 
 // Marks this endpoint as permitted for the current authenticated user
+// WARNING: this must be used only for a handful of endpoints, not as a way to bypass proper access control
 func (thisEndpoint *endpoint[ResourceType]) SetPermitted() *endpoint[ResourceType] {
 	thisEndpoint.permitted = true
 
@@ -376,10 +397,10 @@ func (thisEndpoint *endpoint[ResourceType]) SetAdminOnly() {
 // Declaring an endpoint to return 1 BO instance from a GET request
 func GetOne[ResourceType IBusinessObject](
 	handlerFunc func(webCtx WebContext) (ResourceType, hstatus.Code, string),
-	loadingConf ILoadingConfig,
+	getLoadingConf LoadingConfigGetter,
 ) *oneForNoneEndpoint[ResourceType] {
 
-	return handleOne(http.MethodGet, handlerFunc, loadingConf)
+	return handleOne(http.MethodGet, handlerFunc, getLoadingConf)
 }
 
 // Declaring an endpoint to delete 1 BO instance with a DELETE request
@@ -390,56 +411,47 @@ func DeleteOne[ResourceType IBusinessObject](
 	return handleOne(http.MethodDelete, handlerFunc, nil)
 }
 
-// // Declaring an endpoint to return N BO instances from a GET request
-// func GetMany[ResourceType IBusinessObject](
-// 	handlerFunc func(webCtx WebContext) ([]ResourceType, hstatus.Code, string),
-// 	loadingConf ILoadingConfig,
-// ) *manyForNoneEndpoint[ResourceType] {
-
-// 	return handleMany(http.MethodGet, handlerFunc, loadingConf)
-// }
-
 // Declaring an endpoint to return 1 BO instance from 1 POSTed BO instance
 func PostOneGetOne[InputType, ResourceType IBusinessObject](
 	handlerFunc func(webCtx WebContext, input InputType) (ResourceType, hstatus.Code, string),
-	loadingConf ILoadingConfig,
+	getLoadingConf LoadingConfigGetter,
 ) *oneForOneEndpoint[InputType, ResourceType] {
 
-	return handleOneForOne(http.MethodPost, handlerFunc, loadingConf)
+	return handleOneForOne(http.MethodPost, handlerFunc, getLoadingConf)
 }
 
 // Declaring an endpoint to return 1 BO instance from 1 PUT BO instance
-func PutOne[InputType, ResourceType IBusinessObject](
+func PutOne[ResourceType IBusinessObject](
 	handlerFunc func(webCtx WebContext, input ResourceType) (ResourceType, hstatus.Code, string),
-	loadingConf ILoadingConfig,
+	getLoadingConf LoadingConfigGetter,
 ) *oneForOneEndpoint[ResourceType, ResourceType] {
 
-	return handleOneForOne(http.MethodPut, handlerFunc, loadingConf)
+	return handleOneForOne(http.MethodPut, handlerFunc, getLoadingConf)
 }
 
 // Declaring an endpoint to return N BO instance from N POSTed BO instances
 func PostManyGetMany[InputType, ResourceType IBusinessObject](
 	handlerFunc func(webCtx WebContext, input []InputType) ([]ResourceType, hstatus.Code, string),
-	loadingConf ILoadingConfig,
+	getLoadingConf LoadingConfigGetter,
 ) *manyForManyEndpoint[InputType, ResourceType] {
 
-	return handleManyForMany(http.MethodPost, handlerFunc, loadingConf)
+	return handleManyForMany(http.MethodPost, handlerFunc, getLoadingConf)
 }
 
 // Declaring an endpoint to return N BO instance from N PUT' BO instances
 func PutManyGetMany[InputType, ResourceType IBusinessObject](
 	handlerFunc func(webCtx WebContext, input []InputType) ([]ResourceType, hstatus.Code, string),
-	loadingConf ILoadingConfig,
+	getLoadingConf LoadingConfigGetter,
 ) *manyForManyEndpoint[InputType, ResourceType] {
 
-	return handleManyForMany(http.MethodPut, handlerFunc, loadingConf)
+	return handleManyForMany(http.MethodPut, handlerFunc, getLoadingConf)
 }
 
 // Declaring an endpoint to return N BO instance from query parameters that are described with 1 SearchParamValues
 func GetManyWithParams[ResourceType IBusinessObject, SearchParamValuesType ISearchParamValues](
 	handlerFunc func(webCtx WebContext, SearchParamValues SearchParamValuesType) ([]ResourceType, hstatus.Code, string),
-	loadingConf ILoadingConfig,
+	getLoadingConf LoadingConfigGetter,
 ) *manyForOneEndpoint[SearchParamValuesType, ResourceType] {
 
-	return handleManyForOne(http.MethodGet, handlerFunc, loadingConf, false)
+	return handleManyForOne(http.MethodGet, handlerFunc, getLoadingConf, false)
 }

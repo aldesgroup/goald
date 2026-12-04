@@ -9,6 +9,6 @@ import (
 
 func init() {
 	g.In("goald").
-		Register(source.ForTranslation("features/i18n", "2026-11-27T15:54:11+01:00")).
-		Register(source.ForTranslationQuery("features/i18n", "2026-11-27T15:54:11+01:00"))
+		Register(source.ForTranslation("features/i18n", "2026-12-04T10:52:05+01:00")).
+		Register(source.ForTranslationQuery("features/i18n", "2026-12-04T10:52:05+01:00"))
 }

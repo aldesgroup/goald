@@ -9,11 +9,14 @@ import (
 	"path"
 	"strconv"
 
+	"reflect"
+	"slices"
 	"strings"
 	"time"
 
 	core "github.com/aldesgroup/corego"
 	"github.com/aldesgroup/goald/features/reflection"
+	"github.com/aldesgroup/goald/features/utils"
 	"github.com/getkin/kin-openapi/openapi3"
 	"go.yaml.in/yaml/v3"
 )
@@ -53,7 +56,7 @@ func (thisServer *server) generateOpenAPIDoc(srcdirs []string, docpath string, r
 		docModified := core.EnsureModTime(docpath)
 
 		// let's check if a business object involved web exchanges has changed, or the endpoints code has changed
-		doRegen = doRegen || thisServer.isWebModelsChanged(docModified) || thisServer.isWebCodeChanged(srcdirs, docModified)
+		doRegen = doRegen || thisServer.isWebModelsChanged(docModified) || thisServer.isCodeChanged(srcdirs, docModified, "--web.go", "--blo.go")
 	}
 
 	// let's do it if we must
@@ -90,10 +93,10 @@ func (thisServer *server) isWebModelsChanged(docModified time.Time) bool {
 }
 
 // Checks in all the given source directories if some web code has changed and is more recent than the given date
-func (thisServer *server) isWebCodeChanged(srcdirs []string, docModified time.Time) bool {
+func (thisServer *server) isCodeChanged(srcdirs []string, docModified time.Time, suffixes ...string) bool {
 	for _, codedir := range srcdirs {
 		if core.DirExists(codedir) {
-			if thisServer.checkWebCodeChanged(codedir, docModified) {
+			if thisServer.checkCodeChanged(codedir, docModified, suffixes...) {
 				return true
 			}
 		}
@@ -103,17 +106,19 @@ func (thisServer *server) isWebCodeChanged(srcdirs []string, docModified time.Ti
 }
 
 // Checks in a the given source directory has some web code has changed more recent than the given date
-func (thisServer *server) checkWebCodeChanged(codedir string, docModified time.Time) bool {
+func (thisServer *server) checkCodeChanged(codedir string, docModified time.Time, suffixes ...string) bool {
 	for _, entry := range core.EnsureReadDir(codedir) {
 		if entry.IsDir() {
-			if thisServer.checkWebCodeChanged(path.Join(codedir, entry.Name()), docModified) {
+			if thisServer.checkCodeChanged(path.Join(codedir, entry.Name()), docModified, suffixes...) {
 				return true
 			}
 		} else {
-			if strings.HasSuffix(entry.Name(), "--web.go") {
-				if filename := path.Join(codedir, entry.Name()); core.EnsureModTime(filename).After(docModified) {
-					thisServer.Info("Endpoints might have changed with the latest change to this file: " + filename)
-					return true
+			for _, suffix := range suffixes {
+				if strings.HasSuffix(entry.Name(), suffix) {
+					if filename := path.Join(codedir, entry.Name()); core.EnsureModTime(filename).After(docModified) {
+						thisServer.Info("Endpoints might have changed with the latest change to this file: " + filename)
+						return true
+					}
 				}
 			}
 		}
@@ -127,7 +132,7 @@ func (thisServer *server) checkWebCodeChanged(codedir string, docModified time.T
 // ------------------------------------------------------------------------------------------------
 
 // This builds the content of the doc, based on the config, and the coded endpoints
-func generateOpenAPIYAML(servers string) ([]byte, error) {
+func generateOpenAPIYAML(servers string) ([]byte, Error) {
 	// the root of the doc
 	doc := &openapi3.T{
 		OpenAPI: "3.0.3",
@@ -159,8 +164,9 @@ func generateOpenAPIYAML(servers string) ([]byte, error) {
 	}
 
 	// adding each operations
+	schemas := newSchemaBuilder(doc)
 	for _, ep := range getSortedEndpointList() {
-		if err := addEndpointToDoc(doc, ep); err != nil {
+		if err := addEndpointToDoc(doc, schemas, ep); err != nil {
 			return nil, err
 		}
 	}
@@ -174,7 +180,11 @@ func generateOpenAPIYAML(servers string) ([]byte, error) {
 	}
 
 	// marshaling it
-	return yaml.Marshal(doc)
+	bytes, err := yaml.Marshal(doc)
+	if err != nil {
+		return nil, TechErrorC(err, "Could not marshal OpenAPI doc to YAML")
+	}
+	return bytes, nil
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -182,7 +192,7 @@ func generateOpenAPIYAML(servers string) ([]byte, error) {
 // ------------------------------------------------------------------------------------------------
 
 // This is used to add an operation to a doc
-func addEndpointToDoc(doc *openapi3.T, ep iEndpoint) error {
+func addEndpointToDoc(doc *openapi3.T, schemas *schemaBuilder, ep iEndpoint) Error {
 	// the complete operation's path, using OpenAPI {param} syntax instead of httprouter :param
 	basePath := ep.getOperationPath(false)
 	openapiPath := basePath
@@ -199,7 +209,7 @@ func addEndpointToDoc(doc *openapi3.T, ep iEndpoint) error {
 	}
 
 	if ep.getGroup() == nil {
-		return fmt.Errorf("Endpoint '%s' does not have a group", ep.getPathAsString())
+		return FuncError("Endpoint '%s' does not have a group", ep.getPathAsString())
 	}
 
 	op := &openapi3.Operation{
@@ -217,7 +227,7 @@ func addEndpointToDoc(doc *openapi3.T, ep iEndpoint) error {
 				Name:        idProp.GetName(),
 				In:          "path",
 				Required:    true,
-				Schema:      schemaFromPrimitiveType(idProp, false),
+				Schema:      schemas.schemaFromPrimitiveType(idProp, ""),
 				Description: "URL path parameter: " + getDescriptionFromFieldWithModel(idProp, idProp.ownerModel()),
 			},
 		})
@@ -226,10 +236,8 @@ func addEndpointToDoc(doc *openapi3.T, ep iEndpoint) error {
 	// ---------- OUTPUT ----------
 	outModel := ep.getResourceModel()
 	if outModel != nil {
-		ref, err := getSchemaRef(doc, outModel)
-		if err != nil {
-			return err
-		}
+		// the schema depends on how the endpoint loads its resource
+		ref := schemas.modelRef(outModel, ep.getLoadingConfig())
 
 		op.Responses.Set("200", &openapi3.ResponseRef{
 			Value: &openapi3.Response{
@@ -249,10 +257,8 @@ func addEndpointToDoc(doc *openapi3.T, ep iEndpoint) error {
 
 		if ep.isBodyInputRequired() {
 			// === BODY INPUT ===
-			ref, err := getSchemaRef(doc, inModel)
-			if err != nil {
-				return err
-			}
+			// an input body can carry the direct relationships of the model, but nothing deeper
+			ref := schemas.modelRef(inModel, firstLayerLoading(inModel))
 
 			var action string
 			if ep.getMethod() == http.MethodPost {
@@ -291,7 +297,7 @@ func addEndpointToDoc(doc *openapi3.T, ep iEndpoint) error {
 
 		} else {
 			// === URL PARAMS INPUT ===
-			params, err := paramsFromModel(inModel, openapiPath, outModel)
+			params, err := paramsFromModel(schemas, inModel, openapiPath, outModel)
 			if err != nil {
 				return err
 			}
@@ -312,7 +318,7 @@ func addEndpointToDoc(doc *openapi3.T, ep iEndpoint) error {
 	case http.MethodDelete:
 		pathItem.Delete = op
 	default:
-		return fmt.Errorf("unsupported HTTP method %q", ep.getMethod())
+		return FuncError("unsupported HTTP method %q", ep.getMethod())
 	}
 
 	return nil
@@ -322,8 +328,58 @@ func addEndpointToDoc(doc *openapi3.T, ep iEndpoint) error {
 // Utils - schemas
 // ------------------------------------------------------------------------------------------------
 
-// we'll put all the schemas here, and avoid repeating ourselves
-var schemaCache = map[IBusinessObjectModel]*openapi3.SchemaRef{}
+// Nothing is duplicated in the components. The fields declared by a business object are described once, in a
+// "<BusinessObject>Fields" schema, shared by all the models inheriting them. A model's schema is the composition (allOf) of
+// these sets of fields, plus - if the loading config of an endpoint requires it - links to the schemas of the loaded
+// relationships' targets, themselves composed the same way. Each distinct (model, loaded relationships) combination
+// gets a schema once, whatever the number of endpoints using it. The loading configs being finite trees, so are the schemas.
+type schemaBuilder struct {
+	doc    *openapi3.T
+	models map[string]*openapi3.SchemaRef // the model schemas, by signature, i.e. by model and loaded relationships
+	groups map[utils.ModelName]*openapi3.SchemaRef
+	enums  map[string]*openapi3.SchemaRef
+}
+
+func newSchemaBuilder(doc *openapi3.T) *schemaBuilder {
+	return &schemaBuilder{
+		doc:    doc,
+		models: map[string]*openapi3.SchemaRef{},
+		groups: map[utils.ModelName]*openapi3.SchemaRef{},
+		enums:  map[string]*openapi3.SchemaRef{},
+	}
+}
+
+// adds the given schema to the doc's components, with a name that's guaranteed to be unique, and returns a REF to it
+func (b *schemaBuilder) addComponent(name string, schema *openapi3.Schema) *openapi3.SchemaRef {
+	uniqueName := name
+	for i := 2; b.doc.Components.Schemas[uniqueName] != nil; i++ {
+		uniqueName = name + strconv.Itoa(i)
+	}
+	b.doc.Components.Schemas[uniqueName] = &openapi3.SchemaRef{Value: schema}
+	return &openapi3.SchemaRef{Ref: "#/components/schemas/" + uniqueName}
+}
+
+// a loading config that loads the direct relationships of the given model, and nothing deeper
+func firstLayerLoading(model IBusinessObjectModel) ILoadingConfig {
+	firstLayer := []ILoadingConfig{}
+	for _, relationship := range core.GetSortedValues(model.getRelationships()) {
+		firstLayer = append(firstLayer, With(relationship))
+	}
+	return Load(model, firstLayer...)
+}
+
+// a relationship that is loaded, with the models that can be found at its other end, and how they are loaded in turn
+type schemaLink struct {
+	relationship *Relationship
+	jsonName     string
+	targets      []schemaTarget
+}
+
+type schemaTarget struct {
+	model       IBusinessObjectModel
+	links       []schemaLink
+	polymorphic bool // if true, then the model must say who it is, through its "mdl" property
+}
 
 // jsonNameFor returns the JSON property name to use for the given property, honoring an explicit
 // `json:"name"` struct tag if present (dropping any options like `,omitempty`), and falling back
@@ -345,46 +401,238 @@ func jsonNameFor(prop IBusinessObjectProperty) (name string, ok bool) {
 	return core.PascalToCamel(prop.GetName()), true
 }
 
-// getting a schema REF for a given model, initializing it if needed
-func getSchemaRef(doc *openapi3.T, model IBusinessObjectModel) (*openapi3.SchemaRef, error) {
-	// fast returning if possible
-	if model == nil {
-		return nil, nil
-	}
-	if ref, ok := schemaCache[model]; ok {
-		return ref, nil
+// Finds which relationships of the given model are loaded by the given loading config, recursively. A relationship that is not
+// loaded is omitted from the JSON, so it has no place in the schema either.
+func loadedLinks(model IBusinessObjectModel, loading ILoadingConfig) (links []schemaLink) {
+	if loading == nil {
+		return nil
 	}
 
-	// early caching of a new schema REF for the given model, to avoid cycles
-	ref := &openapi3.SchemaRef{
-		Ref: "#/components/schemas/" + string(model.GetName()),
+	for _, relationship := range core.GetSortedValues(model.getRelationships()) {
+		jsonName, ok := jsonNameFor(relationship)
+		if !ok {
+			// this relationship is explicitly excluded from JSON (json:"-"), so it has no place in the schema
+			continue
+		}
+
+		// relationships are matched by name, so a sub config can also apply to some of the possible targets of a polymorphic relationship
+		var subLoading ILoadingConfig
+		for _, sub := range loading.getRelationshipsToLoad() {
+			if sub.getCurrentRelationship().GetName() == relationship.GetName() {
+				subLoading = sub
+				break
+			}
+		}
+		if subLoading == nil {
+			continue
+		}
+
+		link := schemaLink{relationship: relationship, jsonName: jsonName}
+		for _, targetModel := range relationship.getTargetModels() {
+			link.targets = append(link.targets, schemaTarget{model: targetModel, links: loadedLinks(targetModel, subLoading), polymorphic: relationship.IsPolymorphic()})
+		}
+
+		// e.g. a polymorphic relationship that no app has implemented has nothing to describe
+		if len(link.targets) > 0 {
+			links = append(links, link)
+		}
 	}
-	schemaCache[model] = ref
 
-	// adding a schema (not juste a REF) for the given model to the doc's components
-	doc.Components.Schemas[string(model.GetName())] = &openapi3.SchemaRef{Value: schemaFromModel(doc, model)}
-
-	return ref, nil
+	return links
 }
 
-// building a schema for the given business object model
-func schemaFromModel(doc *openapi3.T, model IBusinessObjectModel) *openapi3.Schema {
-	// new schema
-	schema := &openapi3.Schema{
-		Type:        &openapi3.Types{"object"},
-		Properties:  openapi3.Schemas{},
-		Description: model.getDescription(),
+// what identifies a model schema: the model, whether it's a target of a polymorphic relationship, and the relationships loaded for it, recursively
+func signatureOf(model IBusinessObjectModel, links []schemaLink, polymorphic bool) string {
+	var signature strings.Builder
+	signature.WriteString(string(model.GetName()))
+	if polymorphic {
+		signature.WriteString("#mdl")
+	}
+	for _, link := range links {
+		signature.WriteString("|")
+		signature.WriteString(link.relationship.GetName())
+		signature.WriteString("(")
+		for _, target := range link.targets {
+			signature.WriteString(signatureOf(target.model, target.links, target.polymorphic))
+			signature.WriteString(",")
+		}
+		signature.WriteString(")")
+	}
+	return signature.String()
+}
+
+// listing the loaded relationships in a sentence, e.g. "Owners, Company, and Members (with Permissions)"
+func describeLinks(links []schemaLink) string {
+	var described []string
+	for _, link := range links {
+		text := link.relationship.GetName()
+
+		// what's loaded below, whatever the possible target
+		var nested []schemaLink
+		for _, target := range link.targets {
+			nested = append(nested, target.links...)
+		}
+		if names := uniqueLinkNames(nested); len(names) > 0 {
+			text += " (with " + joinWithAnd(names) + ")"
+		}
+
+		described = append(described, text)
+	}
+	return joinWithAnd(described)
+}
+
+func uniqueLinkNames(links []schemaLink) (names []string) {
+	for _, link := range links {
+		if name := link.relationship.GetName(); !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+func joinWithAnd(items []string) string {
+	switch len(items) {
+	case 0:
+		return ""
+	case 1:
+		return items[0]
+	case 2:
+		return items[0] + " and " + items[1]
+	default:
+		return strings.Join(items[:len(items)-1], ", ") + ", and " + items[len(items)-1]
+	}
+}
+
+// getting a schema REF for the given model loaded according to the given loading config, creating the schema if needed
+func (b *schemaBuilder) modelRef(model IBusinessObjectModel, loading ILoadingConfig) *openapi3.SchemaRef {
+	return b.modelRefWithLinks(model, loadedLinks(model, loading), false)
+}
+
+// if polymorphic is true, then the schema also describes the "mdl" property, with the model's name as its only possible value
+func (b *schemaBuilder) modelRefWithLinks(model IBusinessObjectModel, links []schemaLink, polymorphic bool) *openapi3.SchemaRef {
+	signature := signatureOf(model, links, polymorphic)
+	if ref, ok := b.models[signature]; ok {
+		return ref
 	}
 
-	// going over the basic properties, i.e. the fields
+	// each schema builds on the one with one less specificity - e.g. "with Mdl and Links" on "with Mdl", on "plain" - and not
+	// on the sets of fields directly, so that what's shared stays shared
+	var parts []*openapi3.SchemaRef
+	name := string(model.GetName())
+	description := modelDescription(model)
+	var nameParts []string
+
+	if polymorphic {
+		nameParts = append(nameParts, "Mdl")
+		description += ", as a possible target of a polymorphic relationship"
+	}
+	if len(links) > 0 {
+		for _, link := range links {
+			nameParts = append(nameParts, link.relationship.GetName())
+		}
+		description += ", loaded with its " + describeLinks(links)
+	}
+
+	switch {
+	case len(links) > 0:
+		parts = []*openapi3.SchemaRef{
+			b.modelRefWithLinks(model, nil, polymorphic),
+			{Value: b.schemaFromLinks(links)},
+		}
+
+	case polymorphic:
+		parts = []*openapi3.SchemaRef{
+			b.modelRefWithLinks(model, nil, false),
+			{Value: &openapi3.Schema{
+				Type: &openapi3.Types{"object"},
+				Properties: openapi3.Schemas{
+					polymorphicModelField: &openapi3.SchemaRef{Value: &openapi3.Schema{
+						Type:        &openapi3.Types{"string"},
+						Enum:        []any{string(model.GetName())},
+						Description: fmt.Sprintf("Always '%s': the model of this %s, which identifies it among the possible targets of a polymorphic relationship", model.GetName(), model.getNaturalName()),
+					}},
+				},
+				Required: []string{polymorphicModelField},
+			}},
+		}
+
+	default:
+		parts = b.fieldGroupRefs(model)
+	}
+
+	if len(nameParts) > 0 {
+		name += "With" + strings.Join(nameParts, "And")
+	}
+
+	// no need for a new schema if all there is to describe is one shared set of fields
+	if len(parts) == 1 && parts[0].Ref != "" {
+		b.models[signature] = parts[0]
+		return parts[0]
+	}
+
+	schema := &openapi3.Schema{Type: &openapi3.Types{"object"}, Description: description}
+	if len(parts) > 0 {
+		schema = &openapi3.Schema{AllOf: parts, Description: description}
+	}
+	b.models[signature] = b.addComponent(name, schema)
+
+	return b.models[signature]
+}
+
+// the description of a model, whatever the way the model has been declared
+func modelDescription(model IBusinessObjectModel) string {
+	if description := model.getDescription(); description != "" {
+		return description
+	}
+	return "A '" + model.getNaturalName() + "' instance"
+}
+
+// getting the REFs to the sets of fields of the given model, one per business object that declares some of them
+func (b *schemaBuilder) fieldGroupRefs(model IBusinessObjectModel) (refs []*openapi3.SchemaRef) {
+	fieldsByDeclarer := map[utils.ModelName][]IField{}
 	for _, field := range core.GetSortedValues(model.getFields()) {
+		fieldsByDeclarer[field.getDeclaringBO()] = append(fieldsByDeclarer[field.getDeclaringBO()], field)
+	}
+
+	for _, declarer := range core.GetSortedKeys(fieldsByDeclarer) {
+		if _, ok := b.groups[declarer]; !ok {
+			b.groups[declarer] = b.schemaFromFields(declarer, fieldsByDeclarer[declarer])
+		}
+		if b.groups[declarer] != nil {
+			refs = append(refs, b.groups[declarer])
+		}
+	}
+
+	return refs
+}
+
+// building a schema for the given fields, that are all declared by the given business object
+func (b *schemaBuilder) schemaFromFields(declarer utils.ModelName, fields []IField) *openapi3.SchemaRef {
+	// the descriptions must make sense for all the models sharing these fields, so they're about the declaring business object
+	// (which is not necessarily a model, e.g. the base business object)
+	naturalName := core.PascalToNatural(string(declarer))
+	schema := &openapi3.Schema{
+		Type:       &openapi3.Types{"object"},
+		Properties: openapi3.Schemas{},
+	}
+	if declaringModel := modelFor(declarer); declaringModel != nil {
+		naturalName = declaringModel.getNaturalName()
+		schema.Description = "The fields declared by the " + naturalName
+		if description := declaringModel.getDescription(); description != "" {
+			schema.Description += ": " + description
+		}
+	} else {
+		schema.Description = "The fields declared by the " + naturalName
+	}
+
+	for _, field := range fields {
 		fieldJSONName, ok := jsonNameFor(field)
 		if !ok {
 			// this field is explicitly excluded from JSON (json:"-"), so it has no place in the schema
 			continue
 		}
 
-		var prop *openapi3.SchemaRef = schemaFromPrimitiveType(field, true)
+		prop := b.schemaFromPrimitiveType(field, getDescriptionFromFieldWithName(field, naturalName))
 
 		// linking this field to the schema
 		schema.Properties[fieldJSONName] = prop
@@ -392,84 +640,62 @@ func schemaFromModel(doc *openapi3.T, model IBusinessObjectModel) *openapi3.Sche
 		// gathering the required
 		if field.isMandatoryInput() {
 			schema.Required = append(schema.Required, fieldJSONName)
-		} else if field.isPureOutput() {
+		} else if field.isPureOutput() && field.GetName() != BoFieldID {
+			// the ID is not an input to set, but it's one to provide to update an object, or to point to an existing one
 			prop.Value.ReadOnly = true
 		}
 	}
 
-	// going over the relationships, i.e. the object-type properties
-	for _, relationship := range core.GetSortedValues(model.getRelationships()) {
-		relationshipJSONName, ok := jsonNameFor(relationship)
-		if !ok {
-			// this relationship is explicitly excluded from JSON (json:"-"), so it has no place in the schema
-			continue
+	// nothing to share if there's no field to describe
+	if len(schema.Properties) == 0 {
+		return nil
+	}
+
+	return b.addComponent(string(declarer)+"Fields", schema)
+}
+
+// building a schema for the loaded relationships of the given model
+func (b *schemaBuilder) schemaFromLinks(links []schemaLink) *openapi3.Schema {
+	schema := &openapi3.Schema{
+		Type:       &openapi3.Types{"object"},
+		Properties: openapi3.Schemas{},
+	}
+
+	for _, link := range links {
+		relationship := link.relationship
+
+		// the schema for one target
+		var item *openapi3.SchemaRef
+		if len(link.targets) == 1 {
+			item = b.modelRefWithLinks(link.targets[0].model, link.targets[0].links, link.targets[0].polymorphic)
+		} else {
+			item = &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{"object"}}}
+			mapping := map[string]openapi3.MappingRef{}
+			for _, target := range link.targets {
+				targetRef := b.modelRefWithLinks(target.model, target.links, target.polymorphic)
+				item.Value.OneOf = append(item.Value.OneOf, targetRef)
+				mapping[string(target.model.GetName())] = openapi3.MappingRef{Ref: targetRef.Ref}
+			}
+			item.Value.Discriminator = &openapi3.Discriminator{PropertyName: polymorphicModelField, Mapping: mapping}
 		}
 
-		if !relationship.IsPolymorphic() || len(relationship.getTargetModelNames()) == 1 {
+		// a multiple relationship is an array of such objects
+		prop := item
+		if relationship.IsMultiple() {
+			prop = &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{"array"}, Items: item}}
+		} else if relationship.isPureOutput() && item.Ref != "" {
+			// a REF cannot be flagged as read-only by itself
+			prop = &openapi3.SchemaRef{Value: &openapi3.Schema{AllOf: openapi3.SchemaRefs{item}}}
+		}
 
-			// getting the schema REF for the relationship target
-			prop, errRef := getSchemaRef(doc, modelFor(relationship.getUniqueTargetName(), true))
-			core.PanicMsgIfErr(errRef, "Error while getting schema ref for relationship '%s#%s'",
-				model.GetName(), relationship.GetName())
+		// linking this relationship to the schema
+		schema.Properties[link.jsonName] = prop
 
-			// linking this relationship to the schema
-			if relationship.IsMultiple() {
-				schema.Properties[relationshipJSONName] = &openapi3.SchemaRef{
-					Value: &openapi3.Schema{
-						Type:     &openapi3.Types{"array"},
-						Items:    prop,
-						ReadOnly: relationship.isPureOutput(),
-					},
-				}
-			} else if relationship.isPureOutput() {
-				schema.Properties[relationshipJSONName] = &openapi3.SchemaRef{
-					Value: &openapi3.Schema{
-						ReadOnly: true,
-						AllOf:    openapi3.SchemaRefs{prop},
-					},
-				}
-			} else {
-				schema.Properties[relationshipJSONName] = prop
-			}
-
-			// gathering the required
-			if relationship.isMandatoryInput() {
-				schema.Required = append(schema.Required, relationshipJSONName)
-			}
-		} else {
-			schema.Properties[relationshipJSONName] = &openapi3.SchemaRef{
-				Value: &openapi3.Schema{
-					Type:  &openapi3.Types{"object"},
-					OneOf: []*openapi3.SchemaRef{},
-				},
-			}
-
-			if len(relationship.getTargetModelNames()) == 0 {
-				core.PanicMsg("Polymorphic relationship '%s#%s' does not have any target model", model.GetName(), relationship.GetName())
-			}
-
-			for _, targetName := range relationship.getTargetModelNames() {
-				prop, errRef := getSchemaRef(doc, modelFor(targetName, true))
-				core.PanicMsgIfErr(errRef, "Error while getting schema ref for relationship '%s#%s'",
-					model.GetName(), relationship.GetName())
-				schema.Properties[relationshipJSONName].Value.OneOf = append(schema.Properties[relationshipJSONName].Value.OneOf, prop)
-			}
-
-			// a multiple polymorphic relationship is an array of such "one of" objects
-			if relationship.IsMultiple() {
-				schema.Properties[relationshipJSONName] = &openapi3.SchemaRef{
-					Value: &openapi3.Schema{
-						Type:  &openapi3.Types{"array"},
-						Items: schema.Properties[relationshipJSONName],
-					},
-				}
-			}
-
-			if relationship.isMandatoryInput() {
-				schema.Required = append(schema.Required, relationshipJSONName)
-			} else if relationship.isPureOutput() {
-				schema.Properties[relationshipJSONName].Value.ReadOnly = true
-			}
+		// gathering the required
+		if relationship.isMandatoryInput() {
+			schema.Required = append(schema.Required, link.jsonName)
+		} else if relationship.isPureOutput() {
+			prop.Value.ReadOnly = true
 		}
 	}
 
@@ -484,7 +710,7 @@ var notSearchParamsNames = map[string]bool{
 }
 
 // building URL parameters from the given business object model that's associated with a SearchParamValues-derived BO
-func paramsFromModel(inModel IBusinessObjectModel, path string, outModel IBusinessObjectModel) (openapi3.Parameters, error) {
+func paramsFromModel(schemas *schemaBuilder, inModel IBusinessObjectModel, path string, outModel IBusinessObjectModel) (openapi3.Parameters, Error) {
 	// pathVars := extractPathVars(path)
 	var out openapi3.Parameters
 
@@ -493,7 +719,7 @@ func paramsFromModel(inModel IBusinessObjectModel, path string, outModel IBusine
 			continue
 		}
 
-		schema := schemaFromPrimitiveType(field, false)
+		schema := schemas.schemaFromPrimitiveType(field, "")
 		parameter := &openapi3.Parameter{
 			Name:        field.GetName(),
 			In:          "query",
@@ -516,23 +742,62 @@ func withDescription(schema *openapi3.Schema, description string) *openapi3.Sche
 }
 
 func getDescriptionFromFieldWithModel(field IField, model IBusinessObjectModel) string {
+	return getDescriptionFromFieldWithName(field, model.getNaturalName())
+}
+
+func getDescriptionFromFieldWithName(field IField, naturalName string) string {
 	desc := field.getTag("desc")
 	if strings.Contains(desc, "%s") {
-		desc = fmt.Sprintf(desc, string(model.getNaturalName()))
+		desc = fmt.Sprintf(desc, naturalName)
 	}
 	return desc
 }
 
-func getDescriptionFromField(field IField) string {
-	return getDescriptionFromFieldWithModel(field, field.ownerModel())
+// getting a REF to the shared schema of the enum type of the given field, creating it if needed
+func (b *schemaBuilder) enumRef(field IField) *openapi3.SchemaRef {
+	// instantiating an instance of the owner of this field
+	enumOwner := field.ownerModel().NewObject()
+
+	// this owner has a zero-value for this field, which is enough for us to do the rest
+	enumVal := reflection.ValueOf(enumOwner).GetFieldValue(field.GetName())
+
+	// controlling we do have an enum
+	enum, ok := enumVal.(IEnum)
+	if !ok {
+		// should never happen
+		core.PanicMsg("It seems field '%s' is not a proper enum (does not implement IEnum)", field.GetName())
+		return nil
+	}
+
+	enumName := reflect.TypeOf(enumVal).Name()
+	if ref, ok := b.enums[enumName]; ok {
+		return ref
+	}
+
+	// getting all this enum's values + corresponding labels
+	values := enum.Values()
+
+	// getting only the integer values, sorted to allow diffing
+	enumVals := core.GetSortedKeys(values)
+
+	// we'll display the value-label pairs as a markdown list
+	var lines []string
+	for _, val := range enumVals {
+		lines = append(lines, fmt.Sprintf("- `%d` = %s", val, values[val]))
+	}
+
+	b.enums[enumName] = b.addComponent(enumName, &openapi3.Schema{
+		Type:        &openapi3.Types{"integer"},
+		Format:      "int32",
+		Enum:        core.ToAnySlice(enumVals),
+		Description: "Labels associated with the possible values: \n" + strings.Join(lines, "\n"),
+	})
+
+	return b.enums[enumName]
 }
 
-func schemaFromPrimitiveType(field IField, addDesc bool) *openapi3.SchemaRef {
-
-	var description string
-	if addDesc {
-		description = getDescriptionFromField(field)
-	}
+// builds the schema for a primitive field; if no description is given, then the schema is just a REF to a shared one when possible
+func (b *schemaBuilder) schemaFromPrimitiveType(field IField, description string) *openapi3.SchemaRef {
 
 	switch field.getPropertyType() {
 
@@ -554,39 +819,13 @@ func schemaFromPrimitiveType(field IField, addDesc bool) *openapi3.SchemaRef {
 	// case propertyTypeDATE:               "date", // TODO
 
 	case propertyTypeENUM:
-		// instantiating an instance of the owner of this field
-		enumOwner := field.ownerModel().NewObject()
-
-		// this owner has a zero-value for this field, which is enough for us to do the rest
-		enumVal := reflection.ValueOf(enumOwner).GetFieldValue(field.GetName())
-
-		// controlling we do have an enum
-		if enum, ok := enumVal.(IEnum); ok {
-			// getting all this enum's values + corresponding labels
-			values := enum.Values()
-
-			// getting only the integer values, sorted to allow diffing
-			enumVals := core.GetSortedKeys(values)
-
-			// we'll display the value-label pairs as a markdown list
-			var lines []string
-			for _, val := range enumVals {
-				lines = append(lines, fmt.Sprintf("- `%d` = %s", val, values[val]))
-			}
-
-			return &openapi3.SchemaRef{
-				Value: &openapi3.Schema{
-					Type:        &openapi3.Types{"integer"},
-					Format:      "int32",
-					Enum:        core.ToAnySlice(enumVals),
-					Description: field.getTag("desc") + "; labels associated with the possible values: \n" + strings.Join(lines, "\n"),
-				}}
-
-		} else {
-			// should never happen
-			core.PanicMsg("It seems field '%s' is not a proper enum (does not implement goald.IEnum)", field.GetName())
-			return nil
+		enumRef := b.enumRef(field)
+		if description == "" {
+			return enumRef
 		}
+
+		// a REF cannot have a description by itself
+		return &openapi3.SchemaRef{Value: &openapi3.Schema{AllOf: openapi3.SchemaRefs{enumRef}, Description: description}}
 
 	case propertyTypeDATE:
 		return &openapi3.SchemaRef{Value: withDescription(openapi3.NewDateTimeSchema(), description)}

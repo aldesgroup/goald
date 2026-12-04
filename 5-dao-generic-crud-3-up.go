@@ -35,7 +35,7 @@ package goald
 // // changed, since a row left untouched wouldn't be returned. The same unique key must not appear twice in the given objects.
 // //
 // // TODO WARNING ONLY FOR POSTGRESQL: the "ON CONFLICT (...) DO UPDATE ... RETURNING" syntax is Postgres-specific.
-// func (baseDAO *BusinessObjectDAO) ExecBatchUpsert(ctx *ExecUpsertContext) (map[int]UpsertedRow, error) {
+// func (baseDAO *BusinessObjectDAO) ExecBatchUpsert(ctx *ExecUpsertContext) (map[int]UpsertedRow, goald.Error) {
 // 	// this will hold the mapping between each business object's pre-ID and what the DB holds for its row
 // 	rowToUpsertedMap := make(map[int]UpsertedRow, len(ctx.BObjs))
 
@@ -118,7 +118,7 @@ package goald
 // 		// executing the query and retrieving the IDs, along with the pre-IDs they relate to;
 // 		// wrapped in a func so 'defer rows.Close()' runs at the end of *this batch*, not at the end of
 // 		// ExecBatchUpsert - otherwise every batch's rows would stay open until the whole function returns
-// 		if errBatch := func() (err error) {
+// 		if errBatch := func() (err goald.Error) {
 // 			rows, errQuery := baseDAO.Query(batchMask, queryBuilder.String(), batchArgs...)
 // 			if errQuery != nil {
 // 				return baseDAO.HandleDbError(errQuery)

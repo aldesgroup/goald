@@ -119,7 +119,7 @@ func GetDeviceBoostrap(serial string) *DeviceBootstrap {
 // }
 
 // // Pseudo: db is *sql.DB, tx optional if you create related rows
-// func GetOrCreateByEmail(ctx context.Context, db *sql.DB, email string) (*Obj, error) {
+// func GetOrCreateByEmail(ctx context.Context, db *sql.DB, email string) (*Obj, goald.Error) {
 //     // 1) Try to insert
 //     _, err := db.ExecContext(ctx,
 //         `INSERT INTO users (email) VALUES (@p1)`, email) // Use placeholders for your driver/DB

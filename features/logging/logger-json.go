@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 )
 
@@ -37,7 +38,7 @@ func (thisLogger *jsonLogger) Trace(msg string, args ...any) {
 func (thisLogger *jsonLogger) Error(isFatal bool, msg string, args ...any) {
 	thisLogger.Logger.Error(msg, args...)
 	if isFatal {
-		thisLogger.Logger.Error("Stopping here!")
+		thisLogger.Logger.Error("Stopping here! Stack: \n" + string(debug.Stack()))
 		os.Exit(1)
 	}
 }

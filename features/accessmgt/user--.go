@@ -3,6 +3,7 @@ package accessmgt
 
 import (
 	"github.com/aldesgroup/goald"
+	g "github.com/aldesgroup/goald"
 	"github.com/aldesgroup/goald/_include/accessmgt/model"
 )
 
@@ -32,5 +33,5 @@ func init() {
 	// a User can be a creator of her/himself
 	model.User().SetSelfCreate()
 
-	goald.SetAutoCRUD[*User](groupAUTH).SetAdminOnly().SetCalledFromWebApp()
+	g.SetAutoCRUD[*User](g.InGroup(groupAUTH)).SetAdminOnly().SetCalledFromWebApp()
 }

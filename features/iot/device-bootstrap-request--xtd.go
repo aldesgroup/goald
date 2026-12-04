@@ -102,6 +102,11 @@ func (bo *DeviceBootstrapRequest) GetModelName() utils.ModelName {
 	return "DeviceBootstrapRequest"
 }
 
+// returning whether this DeviceBootstrapRequest is nil; works even on a nil pointer, which a nil check on the interface wouldn't detect
+func (bo *DeviceBootstrapRequest) IsNil() bool {
+	return bo == nil
+}
+
 // ------------------------------------------------------------------------------------------------
 // Property values <-> string conversion
 // ------------------------------------------------------------------------------------------------
@@ -137,7 +142,7 @@ func (bo *DeviceBootstrapRequest) GetValueAsString(propertyName string) string {
 }
 
 // setting a property's value with a given string value, without using reflection
-func (bo *DeviceBootstrapRequest) SetValueAsString(propertyName string, valueAsString string) error {
+func (bo *DeviceBootstrapRequest) SetValueAsString(propertyName string, valueAsString string) goald.Error {
 	switch propertyName {
 	case "CreatedByID":
 		bo.CreatedByID = goald.BObjID(core.StringToInt64(valueAsString, "CreatedByID"))
@@ -166,7 +171,7 @@ func (bo *DeviceBootstrapRequest) SetValueAsString(propertyName string, valueAsS
 		core.PanicMsgIf(bo.Status.String() == "", "Could not set 'Status' to %s since it's not a listed value", valueAsString)
 	}
 
-	return goald.Error("[SetValueAsString] Unknown property: %T.%s", bo, propertyName)
+	return goald.TechError("[SetValueAsString] Unknown property: %T.%s", bo, propertyName)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -184,48 +189,48 @@ func (bo *DeviceBootstrapRequest) SetParent(parent goald.IBusinessObject) {
 }
 
 // setting a single-valued relationship's target, given the relationship's name, without using reflection
-func (bo *DeviceBootstrapRequest) SetRelationshipValue(relationshipName string, value goald.IBusinessObject) error {
+func (bo *DeviceBootstrapRequest) SetRelationshipValue(relationshipName string, value goald.IBusinessObject) goald.Error {
 	switch relationshipName {
 
 	}
 
-	return goald.Error("[SetRelationshipValue] Unknown or non-single-valued relationship: %T.%s", bo, relationshipName)
+	return goald.TechError("[SetRelationshipValue] Unknown or non-single-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // appending a target to a multi-valued relationship, given the relationship's name, without using reflection
-func (bo *DeviceBootstrapRequest) AddRelationshipValue(relationshipName string, value goald.IBusinessObject) error {
+func (bo *DeviceBootstrapRequest) AddRelationshipValue(relationshipName string, value goald.IBusinessObject) goald.Error {
 	switch relationshipName {
 
 	}
 
-	return goald.Error("[AddRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return goald.TechError("[AddRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // resetting a multi-valued relationship to an empty slice, given the relationship's name, without using reflection
-func (bo *DeviceBootstrapRequest) ClearRelationshipValue(relationshipName string) error {
+func (bo *DeviceBootstrapRequest) ClearRelationshipValue(relationshipName string) goald.Error {
 	switch relationshipName {
 
 	}
 
-	return goald.Error("[ClearRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return goald.TechError("[ClearRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // getting a single-valued relationship's target, given the relationship's name, without using reflection
-func (bo *DeviceBootstrapRequest) GetSingleRelationshipValue(relationshipName string) (goald.IBusinessObject, error) {
+func (bo *DeviceBootstrapRequest) GetSingleRelationshipValue(relationshipName string) (goald.IBusinessObject, goald.Error) {
 	switch relationshipName {
 
 	}
 
-	return nil, goald.Error("[GetSingleRelationshipValue]Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return nil, goald.TechError("[GetSingleRelationshipValue]Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // getting a multi-valued relationship's targets, given the relationship's name, without using reflection
-func (bo *DeviceBootstrapRequest) GetMultipleRelationshipValue(relationshipName string) ([]goald.IBusinessObject, error) {
+func (bo *DeviceBootstrapRequest) GetMultipleRelationshipValue(relationshipName string) ([]goald.IBusinessObject, goald.Error) {
 	switch relationshipName {
 
 	}
 
-	return nil, goald.Error("[GetMultipleRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return nil, goald.TechError("[GetMultipleRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -233,24 +238,24 @@ func (bo *DeviceBootstrapRequest) GetMultipleRelationshipValue(relationshipName 
 // ------------------------------------------------------------------------------------------------
 
 // checking a business object's general validity, without using reflection
-func (bo *DeviceBootstrapRequest) IsModelValid() error {
+func (bo *DeviceBootstrapRequest) IsModelValid() goald.Error {
 	if _, isLegitValue := bo.CreatorKind.Values()[bo.CreatorKind.Val()]; !isLegitValue {
-		return goald.Error("Invalid value '%d' for 'DeviceBootstrapRequest.CreatorKind'", bo.CreatorKind.Val())
+		return goald.FuncError("Invalid value '%d' for 'DeviceBootstrapRequest.CreatorKind'", bo.CreatorKind.Val())
 	}
 	if bo.FactoryCertPEM == "" {
-		return goald.Error("'FactoryCertPEM' is mandatory and must have a non-zero value")
+		return goald.FuncError("'FactoryCertPEM' is mandatory and must have a non-zero value")
 	}
 	if _, isLegitValue := bo.ModifierKind.Values()[bo.ModifierKind.Val()]; !isLegitValue {
-		return goald.Error("Invalid value '%d' for 'DeviceBootstrapRequest.ModifierKind'", bo.ModifierKind.Val())
+		return goald.FuncError("Invalid value '%d' for 'DeviceBootstrapRequest.ModifierKind'", bo.ModifierKind.Val())
 	}
 	if bo.PayloadB64 == "" {
-		return goald.Error("'PayloadB64' is mandatory and must have a non-zero value")
+		return goald.FuncError("'PayloadB64' is mandatory and must have a non-zero value")
 	}
 	if bo.SignatureB64 == "" {
-		return goald.Error("'SignatureB64' is mandatory and must have a non-zero value")
+		return goald.FuncError("'SignatureB64' is mandatory and must have a non-zero value")
 	}
 	if _, isLegitValue := bo.Status.Values()[bo.Status.Val()]; !isLegitValue {
-		return goald.Error("Invalid value '%d' for 'DeviceBootstrapRequest.Status'", bo.Status.Val())
+		return goald.FuncError("Invalid value '%d' for 'DeviceBootstrapRequest.Status'", bo.Status.Val())
 	}
 
 	return nil
@@ -273,7 +278,22 @@ func (bo *DeviceBootstrapRequest) DiffWith(other goald.IBusinessObject, forLinks
 // ------------------------------------------------------------------------------------------------
 
 // removing any cycles from the business object, without using reflection
-func (bo *DeviceBootstrapRequest) RemoveCycles() {
+func (bo *DeviceBootstrapRequest) WithRemovedCycles(visits *goald.CycleVisits) goald.IBusinessObject {
+	// this object is already being walked up the path: we're closing a cycle, so we cut it with a bare object
+	if visits.IsVisiting(bo) {
+		return visits.StubFor(bo)
+	}
+
+	// no need to walk again an object that's been fully walked already, e.g. a target shared by several objects
+	if visits.IsDone(bo) {
+		return bo
+	}
+
+	visits.StartVisiting(bo)
+
+	visits.EndVisiting(bo)
+
+	return bo
 }
 
 // setting the models names on all the business objects associated with this one

@@ -73,13 +73,13 @@ func (thisReq *outgoingHttpRequest) WithHeader(key, value string) *outgoingHttpR
 }
 
 // Runs a prepared Rest HTTP request to an external service, and fills the given object with the response body
-func (thisReq *outgoingHttpRequest) GetResponseAs[ResponseType any](logger logging.ILogger, responseObj *ResponseType) (*ResponseType, hstatus.Code, error) {
+func (thisReq *outgoingHttpRequest) GetResponseAs[ResponseType any](logger logging.ILogger, responseObj *ResponseType) (*ResponseType, hstatus.Code, Error) {
 	// the object that's maybe being sent in the request body
 	var dataBuffer io.Reader // an interface, to avoid passing a typed nil *bytes.Buffer to http.NewRequest
 	if thisReq.dataObj != nil {
 		dataBytes, errMarsh := json.Marshal(thisReq.dataObj)
 		if errMarsh != nil {
-			return nil, hstatus.InternalServerError, ErrorC(errMarsh, "Could not marshall the Aldes cloud request")
+			return nil, hstatus.InternalServerError, TechErrorC(errMarsh, "Could not marshall the Aldes cloud request")
 		}
 		dataBuffer = bytes.NewBuffer(dataBytes)
 
@@ -93,7 +93,7 @@ func (thisReq *outgoingHttpRequest) GetResponseAs[ResponseType any](logger loggi
 	// initialising an HTTP request to send to the service
 	httpRequest, errReq := http.NewRequest(thisReq.method, thisReq.url, dataBuffer)
 	if errReq != nil {
-		return nil, hstatus.InternalServerError, ErrorC(errReq, "issue while initialising a request")
+		return nil, hstatus.InternalServerError, TechErrorC(errReq, "issue while initialising a request")
 	}
 
 	// initialising the connection
@@ -113,7 +113,7 @@ func (thisReq *outgoingHttpRequest) GetResponseAs[ResponseType any](logger loggi
 	logger.Debug(fmt.Sprintf("HTTP call: %s %s", thisReq.method, thisReq.url))
 	resp, errResponse := client.Do(httpRequest)
 	if errResponse != nil {
-		return nil, hstatus.InternalServerError, ErrorC(errResponse, "Error while HTTP calling")
+		return nil, hstatus.InternalServerError, TechErrorC(errResponse, "Error while HTTP calling")
 	}
 
 	// very important to prevent leaks !
@@ -128,7 +128,7 @@ func (thisReq *outgoingHttpRequest) GetResponseAs[ResponseType any](logger loggi
 	// reading the response body
 	respBody, errRead := io.ReadAll(resp.Body)
 	if errRead != nil {
-		return nil, hstatus.InternalServerError, ErrorC(errRead, "Error while reading the response body")
+		return nil, hstatus.InternalServerError, TechErrorC(errRead, "Error while reading the response body")
 	}
 
 	// a bit of logging
@@ -139,12 +139,12 @@ func (thisReq *outgoingHttpRequest) GetResponseAs[ResponseType any](logger loggi
 	// reading the response status - should we fail on a bad status code, we don't even need to read the body
 	status := resp.StatusCode
 	if resp.StatusCode >= 400 && thisReq.failOnBadStatusCode {
-		return nil, hstatus.For(status), Error("External service (%s) responded with a %d status code", thisReq.url, status)
+		return nil, hstatus.For(status), TechError("External service (%s) responded with a %d status code", thisReq.url, status)
 	}
 
 	// unmarshalling the response
 	if errJSON := json.Unmarshal(respBody, responseObj); errJSON != nil {
-		return nil, hstatus.InternalServerError, ErrorC(errJSON, "Could not unmarshal response body")
+		return nil, hstatus.InternalServerError, TechErrorC(errJSON, "Could not unmarshal response body")
 	}
 
 	// returning the response as a concrete object
@@ -152,7 +152,7 @@ func (thisReq *outgoingHttpRequest) GetResponseAs[ResponseType any](logger loggi
 }
 
 // Runs a prepared Rest HTTP request to an external service, and retrieves the Goald business object from the response
-func (thisReq *outgoingHttpRequest) GetBObject[ResponseType IBusinessObject](logger logging.ILogger, responseObj ResponseType) (ResponseType, hstatus.Code, error) {
+func (thisReq *outgoingHttpRequest) GetBObject[ResponseType IBusinessObject](logger logging.ILogger, responseObj ResponseType) (ResponseType, hstatus.Code, Error) {
 	resp, status, err := thisReq.GetResponseAs(logger, &response{Object: responseObj})
 	if err != nil || resp == nil || resp.Object == nil {
 		return responseObj, status, err
@@ -161,7 +161,7 @@ func (thisReq *outgoingHttpRequest) GetBObject[ResponseType IBusinessObject](log
 }
 
 // Runs a prepared Rest HTTP request to an external service, and retrieves the list of Goald business objects from the response
-func (thisReq *outgoingHttpRequest) GetBObjList[ResponseType IBusinessObject](logger logging.ILogger, responseList []ResponseType) ([]ResponseType, hstatus.Code, error) {
+func (thisReq *outgoingHttpRequest) GetBObjList[ResponseType IBusinessObject](logger logging.ILogger, responseList []ResponseType) ([]ResponseType, hstatus.Code, Error) {
 	resp, status, err := thisReq.GetResponseAs(logger, &response{ObjectList: responseList})
 	if err != nil || resp == nil || resp.ObjectList == nil {
 		return responseList, status, err

@@ -91,6 +91,11 @@ func (thisServer *server) generateAllObjectDAOs(srcdir string, regen bool) (code
 		}
 	}
 
+	// nothing to do if there are no DB types
+	if len(dbTypes) == 0 {
+		return false
+	}
+
 	// we're going to keep track of all the DAO folders to import in all the registry files
 	daoFolders := map[string]map[dbconn.DatabaseType]bool{}
 
@@ -331,7 +336,7 @@ func (thisGen *daoGenerator) generateExecCreateQuery(model IBusinessObjectModel)
 // ------------------------------------------------------------------------------------------------
 
 // ExecCreateQuery implements [goald.IBusinessObjectDAO].
-func (thisDAO *%[1]sDAO) ExecCreateQuery(bObjs ...goald.IBusinessObject) (map[int]goald.BObjID, error) {
+func (thisDAO *%[1]sDAO) ExecCreateQuery(bObjs ...goald.IBusinessObject) (map[int]goald.BObjID, goald.Error) {
 	return thisDAO.ExecBatchCreate(&goald.ExecCreateContext{
 		Table:       `+getSchemaVar(model.getInDB())+` + `+bq+`.%[4]s`+bq+`,
 		Columns:     `+bq+`%[5]s`+bq+`,
@@ -470,7 +475,7 @@ func (thisGen *daoGenerator) generateExecCreateLinksQueries(model IBusinessObjec
 	}
 
 	return fmt.Sprintf(`// ExecCreateLinksQueries implements [goald.IBusinessObjectDAO].
-func (thisDAO *%[1]sDAO) ExecCreateLinksQueries(bObjs ...goald.IBusinessObject) error {%[2]s
+func (thisDAO *%[1]sDAO) ExecCreateLinksQueries(bObjs ...goald.IBusinessObject) goald.Error {%[2]s
 	return nil
 }`,
 		model.GetName(), // 1
@@ -492,7 +497,7 @@ func (thisGen *daoGenerator) generateExecReadQuery(model IBusinessObjectModel) s
 // ------------------------------------------------------------------------------------------------
 
 // ExecReadQuery implements [goald.IBusinessObjectDAO].
-func (thisDAO *%[1]sDAO) ExecReadQuery(bObjIDs []any, cache *goald.BObjCache) error {
+func (thisDAO *%[1]sDAO) ExecReadQuery(bObjIDs []any, cache *goald.BObjCache) goald.Error {
 	return thisDAO.ExecRead(&goald.ReadContext{
 		Table:     `+getSchemaVar(model.getInDB())+` + `+bq+`.%[3]s`+bq+`,
 		Columns:   `+bq+`%[4]s`+bq+`,
@@ -546,7 +551,7 @@ const execReadRelationshipQueryTpl = `// ---------------------------------------
 // ------------------------------------------------------------------------------------------------
 
 // ExecReadRelationshipQuery implements [goald.IBusinessObjectDAO].
-func (thisDAO *%[1]sDAO) ExecReadRelationshipQuery(bObjIDs []any, relName string, cache *goald.BObjCache) ([]goald.IBusinessObject, error) {
+func (thisDAO *%[1]sDAO) ExecReadRelationshipQuery(bObjIDs []any, relName string, cache *goald.BObjCache) ([]goald.IBusinessObject, goald.Error) {
 	switch relName {
 %[2]s
 	default:
@@ -557,7 +562,7 @@ func (thisDAO *%[1]sDAO) ExecReadRelationshipQuery(bObjIDs []any, relName string
 
 const execReadOneRelationshipTpl = `
 // execRead%[2]s reads the "%[2]s" relationship
-func (thisDAO *%[1]sDAO) execRead%[2]s(bObjIDs []any, cache *goald.BObjCache) ([]goald.IBusinessObject, error) {
+func (thisDAO *%[1]sDAO) execRead%[2]s(bObjIDs []any, cache *goald.BObjCache) ([]goald.IBusinessObject, goald.Error) {
 	inClause, queryArgs := goald.NewQueryArgsWithINClause("%[3]s", %[4]t, bObjIDs)
 
 	return thisDAO.ExecReadRelationship(&goald.ReadRelationshipContext{
@@ -565,10 +570,10 @@ func (thisDAO *%[1]sDAO) execRead%[2]s(bObjIDs []any, cache *goald.BObjCache) ([
 			%[6]s +
 			" WHERE %[7]s" + inClause + "%[8]s",
 		Args: queryArgs.Args,
-		AttachRow: func(rows *sql.Rows) (goald.IBusinessObject, error) {
+		AttachRow: func(rows *sql.Rows) (goald.IBusinessObject, goald.Error) {
 			var sourceID, targetID goald.BObjID%[9]s
 			if errScan := rows.Scan(%[10]s); errScan != nil {
-				return nil, errScan
+				return nil, goald.TechErr(errScan)
 			}
 			return %[11]s.Get%[1]sFrom(cache, sourceID).%[12]s%[2]s(%[13]s.CachedOrNew%[14]s(%[15]s, targetID)%[16]s), nil
 		},
@@ -741,7 +746,7 @@ func (thisGen *daoGenerator) generateExecUpdateQuery(model IBusinessObjectModel)
 // ------------------------------------------------------------------------------------------------
 
 // ExecUpdateQuery implements [goald.IBusinessObjectDAO].
-func (thisDAO *%[1]sDAO) ExecUpdateQuery(bObjs ...goald.IBusinessObject) error {
+func (thisDAO *%[1]sDAO) ExecUpdateQuery(bObjs ...goald.IBusinessObject) goald.Error {
     return thisDAO.ExecBatchUpdate(&goald.UpdateContext{
 		Table:       `+getSchemaVar(model.getInDB())+` + `+bq+`.%[4]s`+bq+`,
 		Columns:     `+bq+`%[5]s`+bq+`,
@@ -782,7 +787,7 @@ func (thisDAO *%[1]sDAO) ExecUpdateQuery(bObjs ...goald.IBusinessObject) error {
 // // ------------------------------------------------------------------------------------------------
 
 // // ExecUpsertQuery implements [goald.IBusinessObjectDAO].
-// func (thisDAO *%[1]sDAO) ExecUpsertQuery(conflictColumns string, bObjs ...goald.IBusinessObject) (map[int]goald.UpsertedRow, error) {
+// func (thisDAO *%[1]sDAO) ExecUpsertQuery(conflictColumns string, bObjs ...goald.IBusinessObject) (map[int]goald.UpsertedRow, goald.Error) {
 // 	return thisDAO.ExecBatchUpsert(&goald.ExecUpsertContext{
 // 		Table:           %[2]sDB + `+bq+`.%[4]s`+bq+`,
 // 		Columns:         `+bq+`%[5]s`+bq+`,
@@ -819,7 +824,7 @@ func (thisGen *daoGenerator) generateExecDeleteQuery(model IBusinessObjectModel)
 // ------------------------------------------------------------------------------------------------
 
 // ExecDeleteQuery implements [goald.IBusinessObjectDAO].
-func (thisDAO *%[1]sDAO) ExecDeleteQuery(bObjs ...goald.IBusinessObject) error {
+func (thisDAO *%[1]sDAO) ExecDeleteQuery(bObjs ...goald.IBusinessObject) goald.Error {
 	return nil // TODO
 }`,
 		model.GetName(), // 1
@@ -928,7 +933,7 @@ func (thisGen *daoGenerator) generateExecDeleteLinksQueries(model IBusinessObjec
 	}
 
 	return fmt.Sprintf(`// ExecDeleteLinksQueries implements [goald.IBusinessObjectDAO].
-func (thisDAO *%[1]sDAO) ExecDeleteLinksQueries(bObjs ...goald.IBusinessObject) error {%[2]s
+func (thisDAO *%[1]sDAO) ExecDeleteLinksQueries(bObjs ...goald.IBusinessObject) goald.Error {%[2]s
 	return nil
 }`,
 		model.GetName(), // 1
@@ -952,7 +957,7 @@ func (thisGen *daoGenerator) generateExecSearchQuery(model IBusinessObjectModel,
 // ------------------------------------------------------------------------------------------------
 
 // ExecSearchQuery implements [goald.IBusinessObjectDAO].
-func (thisDAO *%[1]sDAO) ExecSearchQuery(queryName goald.QueryName, values goald.ISearchParamValues, cache *goald.BObjCache) ([]goald.IBusinessObject, error) {
+func (thisDAO *%[1]sDAO) ExecSearchQuery(queryName goald.QueryName, values goald.ISearchParamValues, cache *goald.BObjCache) ([]goald.IBusinessObject, goald.Error) {
 	return thisDAO.ExecSearch(&goald.SearchContext{
 		Table:         `+getSchemaVar(model.getInDB())+` + `+bq+`.%[3]s`+bq+`,
 		Columns:       `+bq+`%[4]s`+bq+`,
@@ -1276,14 +1281,14 @@ func (thisGen *daoGenerator) generateScanRowFunc(model IBusinessObjectModel, ext
 // ------------------------------------------------------------------------------------------------
 
 // scan%[1]sRow instantiates and fills in one %[1]s from the current row
-func scan%[1]sRow(rows *sql.Rows, cache *goald.BObjCache) (goald.IBusinessObject, error) {
+func scan%[1]sRow(rows *sql.Rows, cache *goald.BObjCache) (goald.IBusinessObject, goald.Error) {
 	var (
 		%[3]s
 	)
 
 	if errScan := rows.Scan(
 		%[4]s); errScan != nil {
-		return nil, errScan
+		return nil, goald.TechErr(errScan)
 	}
 
 	// retrieving the object from the cache or creating a new one

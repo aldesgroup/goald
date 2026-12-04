@@ -25,22 +25,22 @@ type IBusinessObjectDAO interface {
 	NewDAO() IBusinessObjectDAO       // returns a new DAO of the same type
 
 	// proxy functions to the DB object associated with this DAO
-	Query(m mask, query string, args ...any) (*sql.Rows, error) // proxying the DB.Query function
-	Exec(m mask, query string, args ...any) (sql.Result, error) // proxying the DB.Exec function
+	Query(m mask, query string, args ...any) (*sql.Rows, Error) // proxying the DB.Query function
+	Exec(m mask, query string, args ...any) (sql.Result, Error) // proxying the DB.Exec function
 	QueryRow(m mask, query string, args ...any) *sql.Row        // proxying the DB.QueryRow function
 
 	// proxy functions to the DB adapter associated with this DAO's business object model
-	HandleDbError(err error) error
+	HandleDbError(err error) Error
 
 	// these are the generic queries any DAO should be able to perform for its associated business object ModelName
-	ExecCreateQuery(bObjs ...IBusinessObject) (map[int]BObjID, error)                                     // executes the insert query for the given BOs, returning a map of the BO's rowID to the DB's ID
-	ExecCreateLinksQueries(bObjs ...IBusinessObject) error                                                // executes the insert links queries for the given business objects
-	ExecReadQuery(bObjIDs []any, cache *BObjCache) error                                                  // executes the read query for the given business objects
-	ExecReadRelationshipQuery(bObjIDs []any, relName string, cache *BObjCache) ([]IBusinessObject, error) // executes the read relationship query for the given business objects and a given relationship name
-	ExecUpdateQuery(bObjs ...IBusinessObject) error                                                       // executes the insert query for the given BOs, returning a map of the BO's rowID to the DB's ID
-	// ExecUpsertQuery(conflictColumns string, bObjs ...IBusinessObject) (map[int]UpsertedRow, error)               // executes the insert-or-update query for the given BOs, detecting the existing ones with the given UNIQUE columns, returning a map of the BO's rowID to what the DB holds for its row
-	ExecDeleteLinksQueries(bObjs ...IBusinessObject) error                                                       // executes the delete links queries for the given business objects
-	ExecSearchQuery(queryName queryName, values ISearchParamValues, cache *BObjCache) ([]IBusinessObject, error) // executes the select query for the given query name and values, returning the resulting business objects
+	ExecCreateQuery(bObjs ...IBusinessObject) (map[int]BObjID, Error)                                     // executes the insert query for the given BOs, returning a map of the BO's rowID to the DB's ID
+	ExecCreateLinksQueries(bObjs ...IBusinessObject) Error                                                // executes the insert links queries for the given business objects
+	ExecReadQuery(bObjIDs []any, cache *BObjCache) Error                                                  // executes the read query for the given business objects
+	ExecReadRelationshipQuery(bObjIDs []any, relName string, cache *BObjCache) ([]IBusinessObject, Error) // executes the read relationship query for the given business objects and a given relationship name
+	ExecUpdateQuery(bObjs ...IBusinessObject) Error                                                       // executes the insert query for the given BOs, returning a map of the BO's rowID to the DB's ID
+	// ExecUpsertQuery(conflictColumns string, bObjs ...IBusinessObject) (map[int]UpsertedRow, Error)               // executes the insert-or-update query for the given BOs, detecting the existing ones with the given UNIQUE columns, returning a map of the BO's rowID to what the DB holds for its row
+	ExecDeleteLinksQueries(bObjs ...IBusinessObject) Error                                                       // executes the delete links queries for the given business objects
+	ExecSearchQuery(queryName queryName, values ISearchParamValues, cache *BObjCache) ([]IBusinessObject, Error) // executes the select query for the given query name and values, returning the resulting business objects
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -87,11 +87,11 @@ func (baseDAO *BusinessObjectDAO) setMainDB(db *DB) {
 // Proxy functions
 // ------------------------------------------------------------------------------------------------
 
-func (baseDAO *BusinessObjectDAO) Query(m mask, query string, args ...any) (*sql.Rows, error) {
+func (baseDAO *BusinessObjectDAO) Query(m mask, query string, args ...any) (*sql.Rows, Error) {
 	return baseDAO.mainDb.query(baseDAO, baseDAO.tx, m, query, args...)
 }
 
-func (baseDAO *BusinessObjectDAO) Exec(m mask, query string, args ...any) (sql.Result, error) {
+func (baseDAO *BusinessObjectDAO) Exec(m mask, query string, args ...any) (sql.Result, Error) {
 	return baseDAO.mainDb.exec(baseDAO, baseDAO.tx, m, query, args...)
 }
 
@@ -107,42 +107,42 @@ func (baseDAO *BusinessObjectDAO) QueryRow(m mask, query string, args ...any) *s
 var _ IBusinessObjectDAO = (*BusinessObjectDAO)(nil)
 
 // ExecCreateQuery implements [IBusinessObjectDAO].
-func (baseDAO *BusinessObjectDAO) ExecCreateQuery(bObjs ...IBusinessObject) (map[int]BObjID, error) {
+func (baseDAO *BusinessObjectDAO) ExecCreateQuery(bObjs ...IBusinessObject) (map[int]BObjID, Error) {
 	panic("unimplemented")
 }
 
 // ExecCreateLinksQueries implements [IBusinessObjectDAO].
-func (baseDAO *BusinessObjectDAO) ExecCreateLinksQueries(bObjs ...IBusinessObject) error {
+func (baseDAO *BusinessObjectDAO) ExecCreateLinksQueries(bObjs ...IBusinessObject) Error {
 	panic("unimplemented")
 }
 
 // ExecReadQuery implements [IBusinessObjectDAO].
-func (baseDAO *BusinessObjectDAO) ExecReadQuery(bObjIDs []any, cache *BObjCache) error {
+func (baseDAO *BusinessObjectDAO) ExecReadQuery(bObjIDs []any, cache *BObjCache) Error {
 	panic("unimplemented")
 }
 
 // ExecReadRelationshipQuery implements [IBusinessObjectDAO].
-func (baseDAO *BusinessObjectDAO) ExecReadRelationshipQuery(bObjIDs []any, relName string, cache *BObjCache) ([]IBusinessObject, error) {
+func (baseDAO *BusinessObjectDAO) ExecReadRelationshipQuery(bObjIDs []any, relName string, cache *BObjCache) ([]IBusinessObject, Error) {
 	panic("unimplemented")
 }
 
 // ExecUpdateQuery implements [IBusinessObjectDAO].
-func (baseDAO *BusinessObjectDAO) ExecUpdateQuery(bObjs ...IBusinessObject) error {
+func (baseDAO *BusinessObjectDAO) ExecUpdateQuery(bObjs ...IBusinessObject) Error {
 	panic("unimplemented")
 }
 
 // // ExecUpsertQuery implements [IBusinessObjectDAO].
-// func (baseDAO *BusinessObjectDAO) ExecUpsertQuery(conflictColumns string, bObjs ...IBusinessObject) (map[int]UpsertedRow, error) {
+// func (baseDAO *BusinessObjectDAO) ExecUpsertQuery(conflictColumns string, bObjs ...IBusinessObject) (map[int]UpsertedRow, Error) {
 // 	panic("unimplemented")
 // }
 
 // ExecDeleteLinksQueries implements [IBusinessObjectDAO].
-func (baseDAO *BusinessObjectDAO) ExecDeleteLinksQueries(bObjs ...IBusinessObject) error {
+func (baseDAO *BusinessObjectDAO) ExecDeleteLinksQueries(bObjs ...IBusinessObject) Error {
 	panic("unimplemented")
 }
 
 // ExecSearchQuery implements [IBusinessObjectDAO].
-func (baseDAO *BusinessObjectDAO) ExecSearchQuery(queryName queryName, values ISearchParamValues, cache *BObjCache) ([]IBusinessObject, error) {
+func (baseDAO *BusinessObjectDAO) ExecSearchQuery(queryName queryName, values ISearchParamValues, cache *BObjCache) ([]IBusinessObject, Error) {
 	panic("unimplemented")
 }
 
@@ -150,24 +150,24 @@ func (baseDAO *BusinessObjectDAO) ExecSearchQuery(queryName queryName, values IS
 // DB error handling
 // ------------------------------------------------------------------------------------------------
 
-func (baseDAO *BusinessObjectDAO) HandleDbError(err error) error {
+func (baseDAO *BusinessObjectDAO) HandleDbError(err error) Error {
 	// using the DB adapter to parse the error, so that we can handle it in a DB-agnostic way
 	dbError, content := baseDAO.mainDb.get.ParseDbError(err)
 
 	switch dbError {
 
 	case DbErrorUNIDENTIFIED:
-		return err
+		return TechErrorC(err, "Unidentified DB error: %s", content)
 
 	case DbErrorDUPLICATExENTRY:
 		if strings.HasPrefix(content, prefixUK) {
 			if parts := strings.Split(content[len(prefixUK):], "__"); len(parts) == 2 {
 				modelName := core.SnakeToPascal(parts[0])
 				relationshipName := core.SnakeToCamel(parts[1])
-				return ErrorC(dbError, "There's already a '%s' instance with the same '%s' value!", modelName, relationshipName)
+				return FuncError("There's already a '%s' instance with the same '%s' value!", modelName, relationshipName)
 			}
 		}
-		return Error("Duplicate entry detected! --==|| Cause: %w: %w", dbError, err)
+		return FuncError("Duplicate entry detected! --==|| Cause: %w: %w", dbError, err)
 
 	case DbErrorMISSINGxVALUE:
 		if parts := strings.Split(content, "."); len(parts) == 2 {
@@ -178,23 +178,23 @@ func (baseDAO *BusinessObjectDAO) HandleDbError(err error) error {
 			} else {
 				columnName = core.SnakeToCamel(columnName)
 			}
-			return ErrorC(dbError, "A '%s' instance cannot have its '%s' missing!", modelName, columnName)
+			return FuncError("A '%s' instance cannot have its '%s' missing!", modelName, columnName)
 		}
-		return Error("Missing value detected! --==|| Cause: %w: %w", dbError, err)
+		return FuncError("Missing value detected! --==|| Cause: %w: %w", dbError, err)
 
 	case DbErrorINVALIDxENTRY:
 		if strings.HasPrefix(content, prefixFK) {
 			if parts := strings.Split(content[len(prefixFK):], "__"); len(parts) == 3 {
 				modelName := core.SnakeToPascal(parts[0])
 				relationshipName := core.SnakeToCamel(parts[1])
-				return ErrorC(dbError, "This '%s' relationship associated with this '%s' instance does not seem to exist in the database!",
+				return FuncError("This '%s' relationship associated with this '%s' instance does not seem to exist in the database!",
 					relationshipName, modelName)
 			}
 		}
-		return Error("Invalid entry detected! --==|| Cause: %w: %w", dbError, err)
+		return FuncError("Invalid entry detected! --==|| Cause: %w: %w", dbError, err)
 
 	default:
-		return ErrorC(err, "Unhandled DB error type (%s): %s", dbError, content)
+		return TechErrorC(err, "Unhandled DB error type (%s): %s", dbError, content)
 	}
 }
 
@@ -237,6 +237,11 @@ type businessObjectPtr[T any] interface {
 func GetIDOrNil[T any, PT businessObjectPtr[T]](bo PT) any {
 	if bo == nil {
 		return nil
+	}
+
+	if bo.GetID() == 0 {
+		core.PanicMsg("It looks like we're trying to use the ID of a '%s' even though this ID is 0,"+
+			" probably because we're dealing with a non-inserted business object", bo.GetModelName())
 	}
 
 	return bo.GetID()

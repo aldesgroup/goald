@@ -127,21 +127,24 @@ func logSQL(logger logging.ILogger, db *DB, start time.Time, m mask, query strin
 }
 
 // proxying this function so as to add functionality
-func (thisDB *DB) query(logger logging.ILogger, tx *sql.Tx, m mask, query string, args ...any) (*sql.Rows, error) {
+func (thisDB *DB) query(logger logging.ILogger, tx *sql.Tx, m mask, query string, args ...any) (*sql.Rows, Error) {
 	defer logSQL(logger, thisDB, time.Now(), m, query, args...)
 	if tx != nil {
-		return tx.Query(query, args...)
+		rows, err := tx.Query(query, args...)
+		return rows, TechErr(err)
 	}
-	return thisDB.do.Query(query, args...)
+	rows, err := thisDB.do.Query(query, args...)
+	return rows, TechErr(err)
 }
 
 // proxying this function so as to add functionality
-func (thisDB *DB) exec(logger logging.ILogger, tx *sql.Tx, m mask, query string, args ...any) (sql.Result, error) {
+func (thisDB *DB) exec(logger logging.ILogger, tx *sql.Tx, m mask, query string, args ...any) (sql.Result, Error) {
 	defer logSQL(logger, thisDB, time.Now(), m, query, args...)
 	if tx == nil {
-		return nil, fmt.Errorf("No transaction provided for exec query: %s", query)
+		return nil, TechError("No transaction provided for exec query: %s", query)
 	}
-	return tx.Exec(query, args...)
+	res, err := tx.Exec(query, args...)
+	return res, TechErr(err)
 }
 
 // proxying this function so as to add functionality - used for the 'RETURNING id'-style insert queries

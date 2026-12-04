@@ -1,6 +1,10 @@
 package goald
 
-import "github.com/aldesgroup/goald/features/logging"
+import (
+	"fmt"
+
+	"github.com/aldesgroup/goald/features/logging"
+)
 
 // ----------------------------------------------------------------------------
 // DB errors
@@ -30,7 +34,7 @@ func (thisDB *DB) FetchStringColumn(logger logging.ILogger, failIfErr bool, m ma
 	// executing the query
 	rows, errQuery := thisDB.query(logger, nil, m, query, args...)
 	if errQuery != nil {
-		logger.Error(failIfErr, "Error while executing query '%s': %s", query, errQuery)
+		logger.Error(failIfErr, fmt.Sprintf("Error while executing query '%s': %s", query, errQuery))
 		return
 	}
 
@@ -40,14 +44,14 @@ func (thisDB *DB) FetchStringColumn(logger logging.ILogger, failIfErr bool, m ma
 	// avoid forgetting to close the rows when exiting this function
 	defer func() {
 		if errClose := rows.Close(); errClose != nil {
-			logger.Error(failIfErr, "Error while closing rows: %s", errClose)
+			logger.Error(failIfErr, fmt.Sprintf("Error while closing rows: %s", errClose))
 		}
 	}()
 
 	// iterating over the result set
 	for rows.Next() {
 		if errScan := rows.Scan(&result); errScan != nil {
-			logger.Error(failIfErr, "Error while scanning a row: %s", errScan)
+			logger.Error(failIfErr, fmt.Sprintf("Error while scanning a row: %s", errScan))
 			return
 		}
 
@@ -56,7 +60,7 @@ func (thisDB *DB) FetchStringColumn(logger logging.ILogger, failIfErr bool, m ma
 
 	// handling the error occurring during the call to .Next()
 	if errNext := rows.Err(); errNext != nil {
-		logger.Error(failIfErr, "Error while iterating over the rows: %s", errNext)
+		logger.Error(failIfErr, fmt.Sprintf("Error while iterating over the rows: %s", errNext))
 	}
 
 	return
@@ -67,7 +71,7 @@ func (thisDB *DB) FetchStringMap(logger logging.ILogger, failIfErr bool, m mask,
 	// executing the query
 	rows, errQuery := thisDB.query(logger, nil, m, query, args...)
 	if errQuery != nil {
-		logger.Error(failIfErr, "Error while executing query '%s': %s", query, errQuery)
+		logger.Error(failIfErr, fmt.Sprintf("Error while executing query '%s': %s", query, errQuery))
 		return
 	}
 
@@ -80,14 +84,14 @@ func (thisDB *DB) FetchStringMap(logger logging.ILogger, failIfErr bool, m mask,
 	// avoid forgetting to close the rows when exiting this function
 	defer func() {
 		if errClose := rows.Close(); errClose != nil {
-			logger.Error(failIfErr, "Error while closing rows: %s", errClose)
+			logger.Error(failIfErr, fmt.Sprintf("Error while closing rows: %s", errClose))
 		}
 	}()
 
 	// iterating over the result set
 	for rows.Next() { // iterating over the result set
 		if errScan := rows.Scan(&key, &value); errScan != nil {
-			logger.Error(failIfErr, "Error while scanning a row: %s", errScan)
+			logger.Error(failIfErr, fmt.Sprintf("Error while scanning a row: %s", errScan))
 			return
 		}
 
@@ -96,7 +100,7 @@ func (thisDB *DB) FetchStringMap(logger logging.ILogger, failIfErr bool, m mask,
 
 	// handling the error occurring during the call to .Next()
 	if errNext := rows.Err(); errNext != nil {
-		logger.Error(failIfErr, "Error while iterating over the rows: %s", errNext)
+		logger.Error(failIfErr, fmt.Sprintf("Error while iterating over the rows: %s", errNext))
 	}
 
 	return

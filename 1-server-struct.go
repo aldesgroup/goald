@@ -34,9 +34,6 @@ func (thisServer *server) CustomConfig() ICustomConfig {
 
 // Implementing the interface AppContext
 func (thisServer *server) getMainDB() *DB {
-	if thisServer.mainDB == nil {
-		core.Println("mainDB is nil")
-	}
 	return thisServer.mainDB
 }
 

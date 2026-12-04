@@ -10,7 +10,9 @@ import (
 // static, reflect-free access to the definition of the Permission model
 type PermissionModel struct {
 	g.IBusinessObjectModel
-	owner *g.Relationship
+	owner          *g.Relationship
+	resourceType   *g.StringField
+	permissionType *g.EnumField
 }
 
 // this is the main way to refer to the Permission model in the applicative code
@@ -35,6 +37,8 @@ var (
 func NewPermissionModel() *PermissionModel {
 	thisModel := &PermissionModel{IBusinessObjectModel: g.NewBusinessObjectModel()}
 	thisModel.owner = g.AddPolyRelationship(thisModel, "Permission", "Owner", false)
+	thisModel.resourceType = g.AddStringField(thisModel, "Permission", "ResourceType", false)
+	thisModel.permissionType = g.AddEnumField(thisModel, "Permission", "PermissionType", false, "goald.PermissionType")
 
 	return thisModel
 }
@@ -48,4 +52,12 @@ func init() {
 
 func (P *PermissionModel) Owner() *g.Relationship {
 	return P.owner
+}
+
+func (P *PermissionModel) ResourceType() *g.StringField {
+	return P.resourceType
+}
+
+func (P *PermissionModel) PermissionType() *g.EnumField {
+	return P.permissionType
 }

@@ -12,9 +12,9 @@ import (
 )
 
 type BloContext interface {
-	AppContext                                                 // a particular AppContext dedicated to Business LOgic processing
-	BeginTransaction(model IBusinessObjectModel) (bool, error) // starts a new transaction if none is already started; returns true if a new transaction was started, false if there was already one
-	EndTransaction(err error) error                            // ends the current transaction if it was started by this BloContext, and commits or rollbacks depending on the given error
+	restContext                                                // a particular REST context dedicated to Business LOgic processing
+	BeginTransaction(model IBusinessObjectModel) (bool, Error) // starts a new transaction if none is already started; returns true if a new transaction was started, false if there was already one
+	EndTransaction(err Error) Error                            // ends the current transaction if it was started by this BloContext, and commits or rollbacks depending on the given error
 	daoFor(modelName utils.ModelName) IBusinessObjectDAO       // returns a new DAO from a given business object
 	bObjCache() *BObjCache                                     // returns a cache of business objects associated with this context
 	wipeBObjCache()                                            // resets the business object cache associated with this context
@@ -35,9 +35,9 @@ type baseBloContextImpl struct {
 }
 
 // BeginTransaction implements [BloContext].
-func (baseBloCtx *baseBloContextImpl) BeginTransaction(model IBusinessObjectModel) (newTxStarted bool, err error) {
+func (baseBloCtx *baseBloContextImpl) BeginTransaction(model IBusinessObjectModel) (bool, Error) {
 	if baseBloCtx.server == nil {
-		return false, Error("Server reference is nil in the BLO context")
+		return false, TechError("Server reference is nil in the BLO context")
 	}
 
 	// not messing around with concurrent routines
@@ -49,33 +49,34 @@ func (baseBloCtx *baseBloContextImpl) BeginTransaction(model IBusinessObjectMode
 
 	// we create a new transaction only if there is none yet
 	if baseBloCtx.currentTx == nil {
+		var err error
+
 		// let's start a transaction at the DB level
 		baseBloCtx.currentTx, err = baseBloCtx.getMainDB().do.Begin()
 
 		// handling a potential error
 		if err != nil {
-			return false, ErrorC(err, "Could not begin BI transaction")
+			return false, TechErrorC(err, "Could not begin BI transaction")
 		}
 
-		newTxStarted = true
-		return
+		return true, nil
 	}
 
 	// no new transaction, and no error
-	return
+	return false, nil
 }
 
 // EndTransaction implements [BloContext].
 // Each call to BeginTransaction must be matched by a call to EndTransaction; the transaction is only really
 // terminated when its last client leaves: it is then committed, unless one client has failed, in which case it's rolled back.
-func (baseBloCtx *baseBloContextImpl) EndTransaction(previousErr error) error {
+func (baseBloCtx *baseBloContextImpl) EndTransaction(previousErr Error) Error {
 	// not messing around with concurrent routines
 	baseBloCtx.mx.Lock()
 	defer baseBloCtx.mx.Unlock()
 
 	// are we trying to end a transaction that does not exist ?
 	if baseBloCtx.currentTx == nil {
-		return Error("Could not end a BI transaction, since there is none in the context")
+		return TechError("Could not end a BI transaction, since there is none in the context")
 	}
 
 	// if at least one of the operations that occurred during this transaction has failed, we'll have to rollback
@@ -89,7 +90,7 @@ func (baseBloCtx *baseBloContextImpl) EndTransaction(previousErr error) error {
 	// other clients are still relying on the transaction, so it's up to the last one to terminate it
 	if baseBloCtx.currentTxClientsNb > 0 {
 		if previousErr != nil {
-			return ErrorC(previousErr, "One operation during the current transaction has failed, it will be rolled back")
+			return TechErrorC(previousErr, "One operation during the current transaction has failed, it will be rolled back")
 		}
 		return nil
 	}
@@ -100,23 +101,23 @@ func (baseBloCtx *baseBloContextImpl) EndTransaction(previousErr error) error {
 
 	if failed {
 		if errRb := tx.Rollback(); errRb != nil {
-			return ErrorC(errRb, "Have to roll back current transaction, because one operation during it has failed (%s),"+
+			return TechErrorC(errRb, "Have to roll back current transaction, because one operation during it has failed (%s),"+
 				" but rolling back the transaction has also failed", previousErr)
 		}
 
 		if previousErr != nil {
-			return ErrorC(previousErr, "Have to roll back current transaction, because one operation during it has failed")
+			return TechErrorC(previousErr, "Have to roll back current transaction, because one operation during it has failed")
 		}
-		return Error("Rolled back the current transaction, because one operation during it has failed")
+		return TechError("Rolled back the current transaction, because one operation during it has failed")
 	}
 
 	if txErr := tx.Commit(); txErr != nil {
 		// rolling the transaction back since we could not commit it
 		if errRb := tx.Rollback(); errRb != nil {
-			return ErrorC(errRb, "Have to roll back current transaction, since committing it has failed, but rolling back the transaction has also failed")
+			return TechErrorC(errRb, "Have to roll back current transaction, since committing it has failed, but rolling back the transaction has also failed")
 		}
 
-		return ErrorC(txErr, "Have to roll back current transaction, since committing it has failed")
+		return TechErrorC(txErr, "Have to roll back current transaction, since committing it has failed")
 	}
 
 	return nil

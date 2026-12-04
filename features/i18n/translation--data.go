@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	core "github.com/aldesgroup/corego"
+	"github.com/aldesgroup/goald"
 	g "github.com/aldesgroup/goald"
 )
 
@@ -45,17 +46,17 @@ func (ctx *fileLoadingWorkerCtx) namespace() string {
 // Main data loading function & utils
 // ------------------------------------------------------------------------------------------------
 
-func loadTranslations(ctx g.AppContext, params map[string]string) error {
+func loadTranslations(ctx g.AppContext, params map[string]string) goald.Error {
 	// checking the parameters
 	if params == nil {
-		return g.Error("No 'loadTranslations' data loader item in the config!")
+		return g.TechError("No 'loadTranslations' data loader item in the config!")
 	}
 	folderPath := params["folder"]
 	if folderPath == "" {
-		return g.Error("Empty value for 'loadTranslations.folder' in the config!")
+		return g.TechError("Empty value for 'loadTranslations.folder' in the config!")
 	}
 	if !core.DirExists(folderPath) {
-		return g.Error("'%s' is not a valid path!", folderPath)
+		return g.TechError("'%s' is not a valid path!", folderPath)
 	}
 
 	// finding out all the languages, and all the translation files (1 file per namespace)

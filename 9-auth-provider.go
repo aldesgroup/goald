@@ -17,6 +17,7 @@ import (
 	"sync"
 
 	core "github.com/aldesgroup/corego"
+
 	"github.com/aldesgroup/goald/features/auth"
 )
 
@@ -36,7 +37,7 @@ type IAuthProvider interface {
 
 	// ValidateToken validates a bearer token (signature, issuer, audience, expiry...), returning
 	// the caller's normalized claims.
-	ValidateToken(ctx context.Context, cfg *auth.ProviderConfig, rawToken string) (*auth.Claims, error)
+	ValidateToken(ctx context.Context, cfg *auth.ProviderConfig, rawToken string) (*auth.Claims, Error)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -145,7 +146,7 @@ func (thisServer *server) orderedAuthProviders() []*resolvedAuthProvider {
 // information (issuer, audience...) for a provider to quickly reject a token that isn't its own.
 // Returns (nil, nil) when this server has no auth provider configured at all, since authentication
 // is an entirely opt-in feature.
-func (thisServer *server) authenticateRequest(req *http.Request) (*auth.Claims, error) {
+func (thisServer *server) authenticateRequest(req *http.Request) (*auth.Claims, Error) {
 	if len(thisServer.authProviders) == 0 {
 		return nil, nil
 	}
@@ -157,17 +158,17 @@ func (thisServer *server) authenticateRequest(req *http.Request) (*auth.Claims, 
 
 	authHeader := req.Header.Get(tokenHeader)
 	if authHeader == "" {
-		return nil, Error("Missing '%s' header", tokenHeader)
+		return nil, FuncError("Missing '%s' header", tokenHeader)
 	}
 
 	const bearerPrefix = "Bearer "
 	if !strings.HasPrefix(authHeader, bearerPrefix) {
-		return nil, Error("The '%s' header must use the 'Bearer' scheme", tokenHeader)
+		return nil, FuncError("The '%s' header must use the 'Bearer' scheme", tokenHeader)
 	}
 
 	rawToken := strings.TrimSpace(strings.TrimPrefix(authHeader, bearerPrefix))
 	if rawToken == "" {
-		return nil, Error("Empty bearer token")
+		return nil, FuncError("Empty bearer token")
 	}
 
 	// to be able to debug locally without the browser
@@ -175,12 +176,12 @@ func (thisServer *server) authenticateRequest(req *http.Request) (*auth.Claims, 
 		core.PanicIfErr(os.WriteFile("/api/tmp/token", []byte(rawToken), 0600))
 	}
 
-	var lastErr error
+	var lastErr Error
 	for _, resolved := range thisServer.orderedAuthProviders() {
 		claims, err := resolved.impl.ValidateToken(req.Context(), resolved.cfg, rawToken)
 		if err == nil {
 			if claims.IsApp && !slices.Contains(resolved.cfg.AllowedClients, claims.ClientID) {
-				return nil, Error("Caller '%s' is not allowed", claims.ClientID)
+				return nil, FuncError("Caller '%s' is not allowed", claims.ClientID)
 			}
 
 			return claims, nil
@@ -189,5 +190,5 @@ func (thisServer *server) authenticateRequest(req *http.Request) (*auth.Claims, 
 		lastErr = err
 	}
 
-	return nil, ErrorC(lastErr, "Invalid or expired token")
+	return nil, NewErrorC(lastErr, "Invalid or expired token")
 }

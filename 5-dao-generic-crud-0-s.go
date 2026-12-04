@@ -19,11 +19,11 @@ type SearchContext struct {
 	QueryValues   ISearchParamValues                                              // the values of the search query's parameters, e.g. a struct with a ClientRef field
 	MakeQueryArgs func(queryName QueryName, values ISearchParamValues) *QueryArgs // builds the WHERE clause's condition clauses, its args, and their secret mask, for the given query & param values
 	BoCache       *BObjCache                                                      // the cache for all the objects being read along the way
-	ScanRow       func(rows *sql.Rows, cache *BObjCache) (IBusinessObject, error) // instantiates & fills in one business object, from the current row
+	ScanRow       func(rows *sql.Rows, cache *BObjCache) (IBusinessObject, Error) // instantiates & fills in one business object, from the current row
 }
 
 // ExecSearch performs the search query described by the given context and returns the resulting business objects.
-func (baseDAO *BusinessObjectDAO) ExecSearch(ctx *SearchContext) (result []IBusinessObject, err error) {
+func (baseDAO *BusinessObjectDAO) ExecSearch(ctx *SearchContext) (result []IBusinessObject, err Error) {
 	// let's build the query's WHERE clause parts, from the query name and the given param values
 	queryArgs := ctx.MakeQueryArgs(ctx.QueryName, ctx.QueryValues)
 
@@ -34,7 +34,7 @@ func (baseDAO *BusinessObjectDAO) ExecSearch(ctx *SearchContext) (result []IBusi
 	pageSize := ctx.QueryValues.getPageSize()
 	maxListSize := modelFor(baseDAO.getModelName(), true).getMaxListSize()
 	if pageSize > maxListSize {
-		return nil, Error("The requested page size (%d) exceeds the max allowed list size for this resource (%d)", pageSize, maxListSize)
+		return nil, FuncError("The requested page size (%d) exceeds the max allowed list size for this resource (%d)", pageSize, maxListSize)
 	}
 	if pageSize <= 0 {
 		pageSize = maxListSize
@@ -54,7 +54,7 @@ func (baseDAO *BusinessObjectDAO) ExecSearch(ctx *SearchContext) (result []IBusi
 	// making sure we don't leak the rows/underlying connection
 	defer func() {
 		if errClose := rows.Close(); errClose != nil && err == nil {
-			err = ErrorC(errClose, "Could not close the rows")
+			err = TechErrorC(errClose, "Could not close the rows")
 		}
 	}()
 
@@ -62,7 +62,7 @@ func (baseDAO *BusinessObjectDAO) ExecSearch(ctx *SearchContext) (result []IBusi
 	for rows.Next() {
 		bObj, errScan := ctx.ScanRow(rows, ctx.BoCache)
 		if errScan != nil {
-			return nil, ErrorC(errScan, "Could not scan the row into a business object")
+			return nil, TechErrorC(errScan, "Could not scan the row into a business object")
 		}
 
 		result = append(result, bObj)
@@ -70,7 +70,7 @@ func (baseDAO *BusinessObjectDAO) ExecSearch(ctx *SearchContext) (result []IBusi
 
 	// making sure we don't have any error from the rows iteration itself
 	if errRows := rows.Err(); errRows != nil {
-		return nil, ErrorC(errRows, "Error iterating over the rows")
+		return nil, TechErrorC(errRows, "Error iterating over the rows")
 	}
 
 	return result, nil

@@ -1,6 +1,9 @@
 package accessmgt
 
-import "github.com/aldesgroup/goald"
+import (
+	"github.com/aldesgroup/goald"
+	"github.com/aldesgroup/goald/features/utils"
+)
 
 // ----------------------------------------------------------------------------
 // Implementing IPermission
@@ -9,17 +12,14 @@ import "github.com/aldesgroup/goald"
 // type check
 var _ goald.IPermission = (*Permission)(nil)
 
-// GetOwner implements [goald.IPermission].
-func (p *Permission) GetOwner() goald.IPermissionOwner {
-	panic("unimplemented")
+func (thisPermission *Permission) GetOwner() goald.IPermissionOwner {
+	return thisPermission.Owner
 }
 
-// GetType implements [goald.IPermission].
-func (p *Permission) GetType() goald.PermissionType {
-	panic("unimplemented")
+func (thisPermission *Permission) GetResourceType() utils.ModelName {
+	return thisPermission.ResourceType
 }
 
-// GetUriPath implements [goald.IPermission].
-func (p *Permission) GetUriPath() string {
-	panic("unimplemented")
+func (thisPermission *Permission) GetType() goald.PermissionType {
+	return thisPermission.PermissionType
 }

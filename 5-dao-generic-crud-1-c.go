@@ -29,7 +29,7 @@ type ExecCreateContext struct {
 
 // ExecBatchCreate performs a batched, multi-row insert of the business objects described by the given context; returns a map
 // of each object's pre-ID to its newly assigned DB ID to help consolidate the real DB IDs back onto the inserted business objects.
-func (baseDAO *BusinessObjectDAO) ExecBatchCreate(ctx *ExecCreateContext) (map[int]BObjID, error) {
+func (baseDAO *BusinessObjectDAO) ExecBatchCreate(ctx *ExecCreateContext) (map[int]BObjID, Error) {
 	// this will hold the mapping between each business object's pre-ID and its newly assigned DB ID,
 	// allowing for the consolidation done later on in dbInsert
 	rowToIDMap := make(map[int]BObjID, len(ctx.BObjs))
@@ -106,7 +106,7 @@ func (baseDAO *BusinessObjectDAO) ExecBatchCreate(ctx *ExecCreateContext) (map[i
 		// executing the insert query and retrieving the new IDs, along with the pre-IDs they relate to;
 		// wrapped in a func so 'defer rows.Close()' runs at the end of *this batch*, not at the end of
 		// ExecBatchCreate - otherwise every batch's rows would stay open until the whole function returns
-		if errBatch := func() (err error) {
+		if errBatch := func() (err Error) {
 			rows, errQuery := baseDAO.Query(batchMask, queryBuilder.String(), batchArgs...)
 			if errQuery != nil {
 				return baseDAO.HandleDbError(errQuery)
@@ -114,20 +114,20 @@ func (baseDAO *BusinessObjectDAO) ExecBatchCreate(ctx *ExecCreateContext) (map[i
 
 			defer func() {
 				if errClose := rows.Close(); errClose != nil && err == nil {
-					err = ErrorC(errClose, "Could not close the rows")
+					err = TechErrorC(errClose, "Could not close the rows")
 				}
 			}()
 
 			for rows.Next() {
 				if errScan := rows.Scan(&preID, &newID); errScan != nil {
-					return ErrorC(errScan, "Could not scan the row")
+					return TechErrorC(errScan, "Could not scan the row")
 				}
 
 				rowToIDMap[preID] = newID
 			}
 
 			if errRows := rows.Err(); errRows != nil && err == nil {
-				err = ErrorC(errRows, "Error iterating over the rows")
+				err = TechErrorC(errRows, "Error iterating over the rows")
 			}
 
 			return
@@ -146,7 +146,7 @@ func (baseDAO *BusinessObjectDAO) ExecBatchCreate(ctx *ExecCreateContext) (map[i
 }
 
 // execSelfCreatedBy records the just-inserted principals that have no creator as their own creator
-func (baseDAO *BusinessObjectDAO) execSelfCreatedBy(ctx *ExecCreateContext, rowToIDMap map[int]BObjID) error {
+func (baseDAO *BusinessObjectDAO) execSelfCreatedBy(ctx *ExecCreateContext, rowToIDMap map[int]BObjID) Error {
 	// gathering the IDs of the concerned rows, by principal kind
 	idsByKind := map[PrincipalKind][]BObjID{}
 	for _, bObj := range ctx.BObjs {
@@ -199,7 +199,7 @@ func (baseDAO *BusinessObjectDAO) execSelfCreatedBy(ctx *ExecCreateContext, rowT
 			queryBuilder.WriteString(" = 0")
 
 			if _, err := baseDAO.Exec(nil, queryBuilder.String(), batchArgs...); err != nil {
-				return ErrorC(err, "Could not set the creator of the new principals in '%s'", ctx.Table)
+				return TechErrorC(err, "Could not set the creator of the new principals in '%s'", ctx.Table)
 			}
 		}
 	}
@@ -221,7 +221,7 @@ type ExecCreateLinkContext struct {
 }
 
 // ExecBatchCreateLink performs a batched, multi-row insert of all the link rows described by the given context
-func (baseDAO *BusinessObjectDAO) ExecBatchCreateLink(ctx *ExecCreateLinkContext) error {
+func (baseDAO *BusinessObjectDAO) ExecBatchCreateLink(ctx *ExecCreateLinkContext) Error {
 
 	// gathering all the rows to insert first, since we can't know their number upfront - each source
 	// object may have any number of targets (including none) for this relationship
@@ -280,7 +280,7 @@ func (baseDAO *BusinessObjectDAO) ExecBatchCreateLink(ctx *ExecCreateLinkContext
 
 		// link tables don't have secret columns, so there's no need for a mask here
 		if _, err := baseDAO.Exec(nil, queryBuilder.String(), batchArgs...); err != nil {
-			return ErrorC(err, "Error while inserting link rows into '%s'", ctx.Table)
+			return TechErrorC(err, "Error while inserting link rows into '%s'", ctx.Table)
 		}
 	}
 

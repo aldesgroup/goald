@@ -103,6 +103,11 @@ func (bo *$$Upper$$) GetModelName() utils.ModelName {
 	return "$$Upper$$"
 }
 
+// returning whether this $$Upper$$ is nil; works even on a nil pointer, which a nil check on the interface wouldn't detect
+func (bo *$$Upper$$) IsNil() bool {
+	return bo == nil
+}
+
 // ------------------------------------------------------------------------------------------------
 // Property values <-> string conversion
 // ------------------------------------------------------------------------------------------------
@@ -117,12 +122,12 @@ $$getcases$$
 }
 
 // setting a property's value with a given string value, without using reflection
-func (bo *$$Upper$$) SetValueAsString(propertyName string, valueAsString string) error {
+func (bo *$$Upper$$) SetValueAsString(propertyName string, valueAsString string) goald.Error {
 	switch propertyName {
 $$setcases$$
 	}
 
-	return goald.Error("[SetValueAsString] Unknown property: %T.%s", bo, propertyName)
+	return goald.TechError("[SetValueAsString] Unknown property: %T.%s", bo, propertyName)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -140,48 +145,48 @@ $$setparent$$
 }
 
 // setting a single-valued relationship's target, given the relationship's name, without using reflection
-func (bo *$$Upper$$) SetRelationshipValue(relationshipName string, value goald.IBusinessObject) error {
+func (bo *$$Upper$$) SetRelationshipValue(relationshipName string, value goald.IBusinessObject) goald.Error {
 	switch relationshipName {
 $$setrelcases$$
 	}
 
-	return goald.Error("[SetRelationshipValue] Unknown or non-single-valued relationship: %T.%s", bo, relationshipName)
+	return goald.TechError("[SetRelationshipValue] Unknown or non-single-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // appending a target to a multi-valued relationship, given the relationship's name, without using reflection
-func (bo *$$Upper$$) AddRelationshipValue(relationshipName string, value goald.IBusinessObject) error {
+func (bo *$$Upper$$) AddRelationshipValue(relationshipName string, value goald.IBusinessObject) goald.Error {
 	switch relationshipName {
 $$addrelcases$$
 	}
 
-	return goald.Error("[AddRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return goald.TechError("[AddRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // resetting a multi-valued relationship to an empty slice, given the relationship's name, without using reflection
-func (bo *$$Upper$$) ClearRelationshipValue(relationshipName string) error {
+func (bo *$$Upper$$) ClearRelationshipValue(relationshipName string) goald.Error {
 	switch relationshipName {
 $$clearrelcases$$
 	}
 
-	return goald.Error("[ClearRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return goald.TechError("[ClearRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // getting a single-valued relationship's target, given the relationship's name, without using reflection
-func (bo *$$Upper$$) GetSingleRelationshipValue(relationshipName string) (goald.IBusinessObject, error) {
+func (bo *$$Upper$$) GetSingleRelationshipValue(relationshipName string) (goald.IBusinessObject, goald.Error) {
 	switch relationshipName {
 $$getsinglerelcases$$
 	}
 
-	return nil, goald.Error("[GetSingleRelationshipValue]Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return nil, goald.TechError("[GetSingleRelationshipValue]Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // getting a multi-valued relationship's targets, given the relationship's name, without using reflection
-func (bo *$$Upper$$) GetMultipleRelationshipValue(relationshipName string) ([]goald.IBusinessObject, error) {
+func (bo *$$Upper$$) GetMultipleRelationshipValue(relationshipName string) ([]goald.IBusinessObject, goald.Error) {
 	switch relationshipName {
 $$getmultiplerelcases$$
 	}
 
-	return nil, goald.Error("[GetMultipleRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return nil, goald.TechError("[GetMultipleRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -189,7 +194,7 @@ $$getmultiplerelcases$$
 // ------------------------------------------------------------------------------------------------
 
 // checking a business object's general validity, without using reflection
-func (bo *$$Upper$$) IsModelValid() error {
+func (bo *$$Upper$$) IsModelValid() goald.Error {
 $$modelchecks$$
 	return nil
 }
@@ -211,8 +216,23 @@ $$diffedlinks$$
 // ------------------------------------------------------------------------------------------------
 
 // removing any cycles from the business object, without using reflection
-func (bo *$$Upper$$) RemoveCycles() {
-$$removecycles$$}
+func (bo *$$Upper$$) WithRemovedCycles(visits *goald.CycleVisits) goald.IBusinessObject {
+	// this object is already being walked up the path: we're closing a cycle, so we cut it with a bare object
+	if visits.IsVisiting(bo) {
+		return visits.StubFor(bo)
+	}
+
+	// no need to walk again an object that's been fully walked already, e.g. a target shared by several objects
+	if visits.IsDone(bo) {
+		return bo
+	}
+
+	visits.StartVisiting(bo)
+
+$$withremovedcycles$$	visits.EndVisiting(bo)
+
+	return bo
+}
 
 // setting the models names on all the business objects associated with this one
 func (bo *$$Upper$$) SetModelNames() {
@@ -284,11 +304,11 @@ func (thisGen *xtdGenerator) generateObjectXtdForModel(model IBusinessObjectMode
 	setParent := thisGen.buildUtilsSetParent(model)
 	setRelCases, addRelCases, clearRelCases, getSingleRelCases, getMultiRelCases := thisGen.buildUtilsRelationshipCases(model, importsMap)
 	modelChecks := thisGen.buildUtilsModelChecks(model, importsMap)
-	removeCyclesStatements := thisGen.buildUtilsRemoveCyclesStatements(model)
+	withRemovedCyclesStatements := thisGen.buildUtilsWithRemovedCyclesStatements(model)
 	setModelNamesStatements := thisGen.buildUtilsSetModelNamesStatements(model)
 	diffedLinks := thisGen.buildUtilsDiffedLinks(model)
 
-	if importUtils || strings.Contains(strings.Join(removeCyclesStatements, newline), "core.") {
+	if importUtils || strings.Contains(strings.Join(withRemovedCyclesStatements, newline), "core.") {
 		importsMap["github.com/aldesgroup/corego"] = true
 	}
 
@@ -326,11 +346,11 @@ func (thisGen *xtdGenerator) generateObjectXtdForModel(model IBusinessObjectMode
 	}
 	content = strings.ReplaceAll(content, "$$modelchecks$$", checksBody)
 
-	removeCyclesBody := ""
-	if len(removeCyclesStatements) > 0 {
-		removeCyclesBody = strings.Join(removeCyclesStatements, newline) + newline
+	withRemovedCyclesBody := ""
+	if len(withRemovedCyclesStatements) > 0 {
+		withRemovedCyclesBody = strings.Join(withRemovedCyclesStatements, newline) + newline + newline
 	}
-	content = strings.ReplaceAll(content, "$$removecycles$$", removeCyclesBody)
+	content = strings.ReplaceAll(content, "$$withremovedcycles$$", withRemovedCyclesBody)
 
 	setModelNamesBody := ""
 	if len(setModelNamesStatements) > 0 {
@@ -521,7 +541,7 @@ func (thisGen *xtdGenerator) buildUtilsRelationshipCases(model IBusinessObjectMo
 
 		relCase += newline + tab + fmt.Sprintf("		targetValue, ok := value.(%s)", targetType)
 		relCase += newline + tab + "		if !ok {"
-		relCase += newline + tab + fmt.Sprintf("			return goald.Error(\"Expected a value of type '%s' for '%s.%s', got %%T\", value)", targetType, model.GetName(), relName)
+		relCase += newline + tab + fmt.Sprintf("			return goald.TechError(\"Expected a value of type '%s' for '%s.%s', got %%T\", value)", targetType, model.GetName(), relName)
 		relCase += newline + tab + "		}"
 
 		if relationship.IsMultiple() {
@@ -582,29 +602,27 @@ func (thisGen *xtdGenerator) buildGetMultiRelCase(relName string, relationship *
 	return getMultiCase
 }
 
-// building the statements for RemoveCycles(): for every multi-valued relationship whose targets hold a
-// single-valued backref pointing back to us (e.g. a PurchaseOrder's Items pointing back via OrderItem.PurchaseOrder),
-// we nil out that backref on each target, so that marshaling this BO to JSON doesn't loop forever; for polymorphic
-// relationships, the backref field lives on an interface, not on a concrete type, so it's reset via SetRelationshipValue
-func (thisGen *xtdGenerator) buildUtilsRemoveCyclesStatements(model IBusinessObjectModel) []string {
+// building the statements for WithRemovedCycles(): every target of every relationship is replaced by its own
+// "cycle-free" version, which, thanks to the visits shared along the way, is a bare object (model name + ID only)
+// only if that target is currently being walked, i.e. if the relationship closes a cycle; the results are cast
+// back to the relationship's Go type
+func (thisGen *xtdGenerator) buildUtilsWithRemovedCyclesStatements(model IBusinessObjectModel) []string {
 	statements := []string{}
 
 	for _, relationship := range core.GetSortedValues(model.getRelationships()) {
-		if relationship.IsMultiple() && len(relationship.backRefSlice) > 0 && !relationship.isMultipleSource() {
-			relName := relationship.GetName()
-			backRefName := relationship.getBackRefName()
+		relName := relationship.GetName()
 
-			statements = append(statements, fmt.Sprintf("	for _, target := range bo.%s {", relName))
-			if relationship.IsPolymorphic() {
-				statements = append(statements, fmt.Sprintf("		core.PanicIfErr(target.SetRelationshipValue(\"%s\", nil))", backRefName))
-			} else {
-				statements = append(statements, fmt.Sprintf("		target.%s = nil", backRefName))
-			}
+		// the Go type to assert the result against, e.g. "domain.IContact" or "*domain.Employee" -
+		// stripping this package's own qualification, since we're generating code living within that package
+		targetType := stripSelfPackage(getRelationshipFieldType(model.getType(), relName, nil), model.getSrcPathName())
+
+		if relationship.IsMultiple() {
+			statements = append(statements, fmt.Sprintf("	for i, target := range bo.%s {", relName))
+			statements = append(statements, fmt.Sprintf("		bo.%[1]s[i] = target.WithRemovedCycles(visits).(%[2]s)", relName, targetType))
 			statements = append(statements, "	}")
-		} else if !relationship.IsMultiple() && len(relationship.backRefSlice) > 0 && relationship.isIndirectlyPersisted() {
-			relName := relationship.GetName()
+		} else {
 			statements = append(statements, fmt.Sprintf("	if bo.%s != nil {", relName))
-			statements = append(statements, fmt.Sprintf("		core.PanicIfErr(bo.%s.SetRelationshipValue(\"%s\", nil))", relName, relationship.getBackRefName()))
+			statements = append(statements, fmt.Sprintf("		bo.%[1]s = bo.%[1]s.WithRemovedCycles(visits).(%[2]s)", relName, targetType))
 			statements = append(statements, "	}")
 		}
 	}
@@ -612,6 +630,7 @@ func (thisGen *xtdGenerator) buildUtilsRemoveCyclesStatements(model IBusinessObj
 	return statements
 }
 
+// building the statements for SetModelNames()
 func (thisGen *xtdGenerator) buildUtilsSetModelNamesStatements(model IBusinessObjectModel) []string {
 	// statements := []string{"	bo.SetMdl(bo.GetModelName())"}
 	statements := []string{}

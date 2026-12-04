@@ -66,3 +66,8 @@ func (bo *CurrentUser) Clone(withFields, withRelationships bool) goald.IBusiness
 func (bo *CurrentUser) GetModelName() utils.ModelName {
 	return "CurrentUser"
 }
+
+// returning whether this CurrentUser is nil; works even on a nil pointer, which a nil check on the interface wouldn't detect
+func (bo *CurrentUser) IsNil() bool {
+	return bo == nil
+}

@@ -24,7 +24,7 @@ type UpdateContext struct {
 // one "UPDATE ... FROM (VALUES ...)" statement per batch so every row in a batch is updated in a single round-trip.
 //
 // TODO WARNING ONLY FOR POSTGRESQL: the "UPDATE ... FROM (VALUES ...) AS v(...)" syntax is Postgres-specific.
-func (baseDAO *BusinessObjectDAO) ExecBatchUpdate(ctx *UpdateContext) error {
+func (baseDAO *BusinessObjectDAO) ExecBatchUpdate(ctx *UpdateContext) Error {
 	// each row holds the object's id (used to match it to the DB row to update), plus its updated columns
 	rowWidth := ctx.NbCols + 1
 

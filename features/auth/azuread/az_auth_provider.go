@@ -13,7 +13,6 @@ package azuread
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -75,10 +74,10 @@ func (p *azAuthProvider) issuer(cfg *auth.ProviderConfig) string {
 // ValidateToken implements [goald.IAuthProvider]. Signature verification, issuer/audience
 // matching and expiry are all delegated to github.com/golang-jwt/jwt/v5, using a jwt.Keyfunc
 // backed by the issuer's JWKS (github.com/MicahParks/keyfunc) - we just map the resulting claims.
-func (p *azAuthProvider) ValidateToken(ctx context.Context, cfg *auth.ProviderConfig, rawToken string) (*auth.Claims, error) {
+func (p *azAuthProvider) ValidateToken(ctx context.Context, cfg *auth.ProviderConfig, rawToken string) (*auth.Claims, goald.Error) {
 	// a realm can't validate anything without knowing its tenant and its own audience
 	if cfg.TenantID == "" || cfg.Audience == "" {
-		return nil, fmt.Errorf("realm '%s' is missing its tenantId or audience", cfg.Realm)
+		return nil, goald.FuncError("realm '%s' is missing its tenantId or audience", cfg.Realm)
 	}
 
 	issuer := p.issuer(cfg)
@@ -86,7 +85,7 @@ func (p *azAuthProvider) ValidateToken(ctx context.Context, cfg *auth.ProviderCo
 	// the signing keys are fetched from the issuer's JWKS, and cached per issuer
 	kf, errKeys := p.keyfuncs.get(ctx, issuer)
 	if errKeys != nil {
-		return nil, fmt.Errorf("could not get the signing keys: %w", errKeys)
+		return nil, goald.TechError("could not get the signing keys: %w", errKeys)
 	}
 
 	// checks the signature first, then the issuer, audience and expiry; fills in claims
@@ -105,18 +104,18 @@ func (p *azAuthProvider) ValidateToken(ctx context.Context, cfg *auth.ProviderCo
 	// }
 
 	if errParse != nil {
-		return nil, fmt.Errorf("invalid token: %w", errParse)
+		return nil, goald.FuncError("invalid token: %w", errParse)
 	}
 
 	// whatever the issuer override, the token must come from the configured tenant
 	if !strings.EqualFold(stringClaim(claims, "tid"), cfg.TenantID) {
-		return nil, fmt.Errorf("invalid token: it was issued by tenant '%s', not '%s'", stringClaim(claims, "tid"), cfg.TenantID)
+		return nil, goald.FuncError("invalid token: it was issued by tenant '%s', not '%s'", stringClaim(claims, "tid"), cfg.TenantID)
 	}
 
 	// can't fail on a token that passed the checks above, short of a non-numeric "exp"
 	expiry, expErr := claims.GetExpirationTime()
 	if expErr != nil {
-		return nil, fmt.Errorf("invalid expiration time: %w", expErr)
+		return nil, goald.FuncError("invalid expiration time: %w", expErr)
 	}
 
 	roles := stringSliceClaim(claims, "roles")

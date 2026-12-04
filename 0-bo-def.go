@@ -42,25 +42,27 @@ type IBusinessObject interface {
 	SetMdl(utils.ModelName)              // setting the business object's model name
 
 	// business logic
-	ChangeBeforeInsert(BloContext) error                                         // performing any necessary changes before inserting the business object into the database
-	IsValid(BloContext) error                                                    // checking the business object's validity according to the business logic
-	ChangeAfterInsert(BloContext) error                                          // performing any necessary changes after inserting the business object into the database
-	CheckAndChangeAfterRead(bloCtx BloContext) error                             // performing any necessary checks and changes after reading the business object from the database
-	CheckAndChangeBeforeUpdate(bloCtx BloContext, instore IBusinessObject) error // performing any necessary checks and changes before updating the business object in the database
-	ChangeAfterUpdate(bloCtx BloContext) error                                   // performing any necessary changes after updating the business object in the database
+	HasLoaded(*Relationship) bool                                                // returning whether the relationship has been loaded
+	CheckAndChangeBeforeInsert(BloContext) Error                                 // performing any necessary changes before inserting the business object into the database
+	IsValid(BloContext) Error                                                    // checking the business object's validity according to the business logic
+	ChangeAfterInsert(BloContext) Error                                          // performing any necessary changes after inserting the business object into the database
+	CheckAndChangeAfterRead(bloCtx BloContext) Error                             // performing any necessary checks and changes after reading the business object from the database
+	CheckAndChangeBeforeUpdate(bloCtx BloContext, instore IBusinessObject) Error // performing any necessary checks and changes before updating the business object in the database
+	ChangeAfterUpdate(bloCtx BloContext) Error                                   // performing any necessary changes after updating the business object in the database
 
 	// utilities for accessing properties and relationships without using reflection
 	GetModelName() utils.ModelName                                                        // returning the name of the business object's model
+	IsNil() bool                                                                          // returning whether the business object is a nil pointer, which a nil check on the interface can't tell
 	Duplicate(mode DuplicationMode, keepIDs bool, optCache ...*BObjCache) IBusinessObject // returning a copy of the business object, optionally including fields and relationships
 	GetValueAsString(string) string                                                       // returning a BO's field's value, given the field's name
-	SetValueAsString(string, string) error                                                // setting a BO's field's value, given the field's name
-	SetRelationshipValue(relName string, value IBusinessObject) error                     // setting a single-valued relationship's target, given the relationship's name - without using reflection
-	AddRelationshipValue(relName string, value IBusinessObject) error                     // appending a target to a multi-valued relationship, given the relationship's name - without using reflection
-	ClearRelationshipValue(relName string) error                                          // resetting a multi-valued relationship to an empty slice, given the relationship's name - without using reflection
-	GetSingleRelationshipValue(relName string) (IBusinessObject, error)                   // returning the target of a single-valued relationship, given the relationship's name - without using reflection
-	GetMultipleRelationshipValue(relName string) ([]IBusinessObject, error)               // returning the targets of a multi-valued relationship, given the relationship's name - without using reflection
-	IsModelValid() error                                                                  // checking a business object's general validity - without using reflection
-	RemoveCycles()                                                                        // removing any cycles from the business object, without using reflection
+	SetValueAsString(string, string) Error                                                // setting a BO's field's value, given the field's name
+	SetRelationshipValue(relName string, value IBusinessObject) Error                     // setting a single-valued relationship's target, given the relationship's name - without using reflection
+	AddRelationshipValue(relName string, value IBusinessObject) Error                     // appending a target to a multi-valued relationship, given the relationship's name - without using reflection
+	ClearRelationshipValue(relName string) Error                                          // resetting a multi-valued relationship to an empty slice, given the relationship's name - without using reflection
+	GetSingleRelationshipValue(relName string) (IBusinessObject, Error)                   // returning the target of a single-valued relationship, given the relationship's name - without using reflection
+	GetMultipleRelationshipValue(relName string) ([]IBusinessObject, Error)               // returning the targets of a multi-valued relationship, given the relationship's name - without using reflection
+	IsModelValid() Error                                                                  // checking a business object's general validity - without using reflection
+	WithRemovedCycles(visits *CycleVisits) IBusinessObject                                // removing any cycles from the business object, without using reflection, cutting only the edges that lead back to an object being walked
 	SetModelNames()                                                                       // setting the model names for the polymorphic business objects associated with this one
 
 	// work with other BOs
@@ -85,7 +87,7 @@ type boKey struct {
 
 type BusinessObject struct {
 	// properties common to all business objects
-	ID           BObjID              `json:"id,omitempty"            io:"o*" desc:"The unique identifier of this %s"`
+	ID           BObjID              `json:"id,omitempty"           io:"o*" desc:"The unique identifier of this %s"`
 	Mdl          utils.ModelName     `json:"mdl,omitempty"          io:"in" desc:"The name of the %s's model, sometimes used to resolve polymorphic relationships"`
 	Status       BoStatus            `json:"status,omitempty"       io:"o*" desc:"The status of this %s"`
 	Loaded       loadedRelationships `json:"loaded,omitempty"       io:"o*" desc:"The direct relationships that have been loaded for this %s"`
@@ -97,9 +99,9 @@ type BusinessObject struct {
 	ModifiedByID BObjID              `json:"modifiedById,omitempty" io:"o*" desc:"The ID of the principal who last modified this %s"`
 	ModifierKind PrincipalKind       `json:"modifierKind,omitempty" io:"o*" desc:"The kind of the principal who last modified this %s"`
 	Modifier     string              `json:"modifier,omitempty"     io:"o*" desc:"The principal who last modified this %s"`
-	preID        int                 `json:"-"                       io:"o*" desc:"A temporary identifier in lists of '%s' instances"`
+	preID        int                 `json:"-"                      io:"o*" desc:"A temporary identifier in lists of '%s' instances"`
 
-	// technical stuffgit restore --staged
+	// technical stuff
 	model IBusinessObjectModel
 	key   boKey
 }
@@ -137,38 +139,61 @@ func (thisBO *BusinessObject) SetParent(parent IBusinessObject) { panic("unimple
 func (thisBO *BusinessObject) SetMdl(mdl utils.ModelName)       { thisBO.Mdl = mdl }
 
 // Triggers - default implems
-func (thisBO *BusinessObject) ChangeBeforeInsert(BloContext) error             { return nil }
-func (thisBO *BusinessObject) IsValid(BloContext) error                        { return nil }
-func (thisBO *BusinessObject) ChangeAfterInsert(BloContext) error              { return nil }
-func (thisBO *BusinessObject) CheckAndChangeAfterRead(bloCtx BloContext) error { return nil }
-func (thisBO *BusinessObject) CheckAndChangeBeforeUpdate(bloCtx BloContext, instore IBusinessObject) error {
-	return nil
+func (thisBO *BusinessObject) HasLoaded(rel *Relationship) bool { return thisBO.Loaded.has(rel) }
+func (thisBO *BusinessObject) CheckAndChangeBeforeInsert(bloCtx BloContext) Error {
+	principal := bloCtx.GetCurrentPrincipal()
+	if principal == nil {
+		return FuncError("No current principal found")
+	}
+	return TechError("By default, principal '%s' cannot insert this business object. To allow it, "+
+		"override this method for your business object or one of its ancestors", principal.GetLabel())
 }
-func (thisBO *BusinessObject) ChangeAfterUpdate(bloCtx BloContext) error { return nil }
+func (thisBO *BusinessObject) IsValid(BloContext) Error           { return nil }
+func (thisBO *BusinessObject) ChangeAfterInsert(BloContext) Error { return nil }
+func (thisBO *BusinessObject) CheckAndChangeAfterRead(bloCtx BloContext) Error {
+	principal := bloCtx.GetCurrentPrincipal()
+	if principal == nil {
+		return FuncError("No current principal found")
+	}
+	return TechError("By default, principal '%s' cannot read this business object. To allow it, "+
+		"override this method for your business object or one of its ancestors", principal.GetLabel())
+}
+func (thisBO *BusinessObject) CheckAndChangeBeforeUpdate(bloCtx BloContext, instore IBusinessObject) Error {
+	principal := bloCtx.GetCurrentPrincipal()
+	if principal == nil {
+		return FuncError("No current principal found")
+	}
+	return TechError("By default, principal '%s' cannot update this business object. To allow it, "+
+		"override this method for your business object or one of its ancestors", principal.GetLabel())
+}
+func (thisBO *BusinessObject) ChangeAfterUpdate(bloCtx BloContext) Error { return nil }
 
 // Utilities - default implems
 func (thisBO *BusinessObject) GetModelName() utils.ModelName { panic("unimplemented") }
+func (thisBO *BusinessObject) IsNil() bool                   { return thisBO == nil }
 func (thisBO *BusinessObject) Duplicate(mode DuplicationMode, keepIDs bool, optCache ...*BObjCache) IBusinessObject {
 	panic("unimplemented")
 }
 func (thisBO *BusinessObject) GetValueAsString(string) string        { panic("unimplemented") }
-func (thisBO *BusinessObject) SetValueAsString(string, string) error { panic("unimplemented") }
-func (thisBO *BusinessObject) SetRelationshipValue(relName string, value IBusinessObject) error {
+func (thisBO *BusinessObject) SetValueAsString(string, string) Error { panic("unimplemented") }
+func (thisBO *BusinessObject) SetRelationshipValue(relName string, value IBusinessObject) Error {
 	panic("unimplemented")
 }
-func (thisBO *BusinessObject) AddRelationshipValue(relName string, value IBusinessObject) error {
+func (thisBO *BusinessObject) AddRelationshipValue(relName string, value IBusinessObject) Error {
 	panic("unimplemented")
 }
-func (thisBO *BusinessObject) ClearRelationshipValue(relName string) error { panic("unimplemented") }
-func (thisBO *BusinessObject) GetSingleRelationshipValue(relName string) (IBusinessObject, error) {
+func (thisBO *BusinessObject) ClearRelationshipValue(relName string) Error {
 	panic("unimplemented")
 }
-func (thisBO *BusinessObject) GetMultipleRelationshipValue(relName string) ([]IBusinessObject, error) {
+func (thisBO *BusinessObject) GetSingleRelationshipValue(relName string) (IBusinessObject, Error) {
 	panic("unimplemented")
 }
-func (thisBO *BusinessObject) IsModelValid() error { panic("unimplemented") }
-func (thisBO *BusinessObject) RemoveCycles()       { panic("unimplemented") }
-func (thisBO *BusinessObject) SetModelNames()      { panic("unimplemented") }
+func (thisBO *BusinessObject) GetMultipleRelationshipValue(relName string) ([]IBusinessObject, Error) {
+	panic("unimplemented")
+}
+func (thisBO *BusinessObject) IsModelValid() Error                            { panic("unimplemented") }
+func (thisBO *BusinessObject) WithRemovedCycles(*CycleVisits) IBusinessObject { panic("unimplemented") }
+func (thisBO *BusinessObject) SetModelNames()                                 { panic("unimplemented") }
 
 // Working with other BOs - default implems
 func (thisBO *BusinessObject) DiffWith(other IBusinessObject, forLinks map[string]bool) (IBusinessObject, IBusinessObject) {
@@ -184,7 +209,9 @@ func (thisBO *BusinessObject) getLoaded() loadedRelationships       { return thi
 // ------------------------------------------------------------------------------------------------
 
 func (thisBO *BusinessObject) getModel(this IBusinessObject) IBusinessObjectModel {
-	if thisBO.model == nil {
+	// the cached model can be stale when the embedded BusinessObject is shared by a wrapping type
+	// (e.g. CurrentUser embeds User), hence the name check
+	if thisBO.model == nil || thisBO.model.GetName() != this.GetModelName() {
 		thisBO.model = modelFor(this.GetModelName(), true)
 	}
 

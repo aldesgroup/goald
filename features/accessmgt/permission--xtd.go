@@ -70,6 +70,8 @@ func (bo *Permission) Duplicate(mode goald.DuplicationMode, keepIDs bool, optCac
 	clone.Modification = bo.Modification
 	clone.ModifiedByID = bo.ModifiedByID
 	clone.ModifierKind = bo.ModifierKind
+	clone.PermissionType = bo.PermissionType
+	clone.ResourceType = bo.ResourceType
 	clone.Status = bo.Status
 
 	if mode == goald.DuplicationModeONLYxFIELDS {
@@ -101,6 +103,11 @@ func (bo *Permission) GetModelName() utils.ModelName {
 	return "Permission"
 }
 
+// returning whether this Permission is nil; works even on a nil pointer, which a nil check on the interface wouldn't detect
+func (bo *Permission) IsNil() bool {
+	return bo == nil
+}
+
 // ------------------------------------------------------------------------------------------------
 // Property values <-> string conversion
 // ------------------------------------------------------------------------------------------------
@@ -122,6 +129,10 @@ func (bo *Permission) GetValueAsString(propertyName string) string {
 		return core.Int64ToString(int64(bo.ModifiedByID))
 	case "ModifierKind":
 		return core.IntToString(bo.ModifierKind.Val())
+	case "PermissionType":
+		return core.IntToString(bo.PermissionType.Val())
+	case "ResourceType":
+		return string(bo.ResourceType)
 	case "Status":
 		return core.IntToString(bo.Status.Val())
 	default:
@@ -130,7 +141,7 @@ func (bo *Permission) GetValueAsString(propertyName string) string {
 }
 
 // setting a property's value with a given string value, without using reflection
-func (bo *Permission) SetValueAsString(propertyName string, valueAsString string) error {
+func (bo *Permission) SetValueAsString(propertyName string, valueAsString string) goald.Error {
 	switch propertyName {
 	case "CreatedByID":
 		bo.CreatedByID = goald.BObjID(core.StringToInt64(valueAsString, "CreatedByID"))
@@ -148,12 +159,17 @@ func (bo *Permission) SetValueAsString(propertyName string, valueAsString string
 	case "ModifierKind":
 		bo.ModifierKind = goald.PrincipalKind(core.StringToInt(valueAsString, "ModifierKind"))
 		core.PanicMsgIf(bo.ModifierKind.String() == "", "Could not set 'ModifierKind' to %s since it's not a listed value", valueAsString)
+	case "PermissionType":
+		bo.PermissionType = goald.PermissionType(core.StringToInt(valueAsString, "PermissionType"))
+		core.PanicMsgIf(bo.PermissionType.String() == "", "Could not set 'PermissionType' to %s since it's not a listed value", valueAsString)
+	case "ResourceType":
+		bo.ResourceType = utils.ModelName(valueAsString)
 	case "Status":
 		bo.Status = goald.BoStatus(core.StringToInt(valueAsString, "Status"))
 		core.PanicMsgIf(bo.Status.String() == "", "Could not set 'Status' to %s since it's not a listed value", valueAsString)
 	}
 
-	return goald.Error("[SetValueAsString] Unknown property: %T.%s", bo, propertyName)
+	return goald.TechError("[SetValueAsString] Unknown property: %T.%s", bo, propertyName)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -171,7 +187,7 @@ func (bo *Permission) SetParent(parent goald.IBusinessObject) {
 }
 
 // setting a single-valued relationship's target, given the relationship's name, without using reflection
-func (bo *Permission) SetRelationshipValue(relationshipName string, value goald.IBusinessObject) error {
+func (bo *Permission) SetRelationshipValue(relationshipName string, value goald.IBusinessObject) goald.Error {
 	switch relationshipName {
 	case "Owner":
 		if value == nil {
@@ -179,7 +195,7 @@ func (bo *Permission) SetRelationshipValue(relationshipName string, value goald.
 		} else {
 			targetValue, ok := value.(goald.IPermissionOwner)
 			if !ok {
-				return goald.Error("Expected a value of type 'goald.IPermissionOwner' for 'Permission.Owner', got %T", value)
+				return goald.TechError("Expected a value of type 'goald.IPermissionOwner' for 'Permission.Owner', got %T", value)
 			}
 			bo.Owner = targetValue
 		}
@@ -187,44 +203,44 @@ func (bo *Permission) SetRelationshipValue(relationshipName string, value goald.
 		return nil
 	}
 
-	return goald.Error("[SetRelationshipValue] Unknown or non-single-valued relationship: %T.%s", bo, relationshipName)
+	return goald.TechError("[SetRelationshipValue] Unknown or non-single-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // appending a target to a multi-valued relationship, given the relationship's name, without using reflection
-func (bo *Permission) AddRelationshipValue(relationshipName string, value goald.IBusinessObject) error {
+func (bo *Permission) AddRelationshipValue(relationshipName string, value goald.IBusinessObject) goald.Error {
 	switch relationshipName {
 
 	}
 
-	return goald.Error("[AddRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return goald.TechError("[AddRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // resetting a multi-valued relationship to an empty slice, given the relationship's name, without using reflection
-func (bo *Permission) ClearRelationshipValue(relationshipName string) error {
+func (bo *Permission) ClearRelationshipValue(relationshipName string) goald.Error {
 	switch relationshipName {
 
 	}
 
-	return goald.Error("[ClearRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return goald.TechError("[ClearRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // getting a single-valued relationship's target, given the relationship's name, without using reflection
-func (bo *Permission) GetSingleRelationshipValue(relationshipName string) (goald.IBusinessObject, error) {
+func (bo *Permission) GetSingleRelationshipValue(relationshipName string) (goald.IBusinessObject, goald.Error) {
 	switch relationshipName {
 	case "Owner":
 		return bo.Owner, nil
 	}
 
-	return nil, goald.Error("[GetSingleRelationshipValue]Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return nil, goald.TechError("[GetSingleRelationshipValue]Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // getting a multi-valued relationship's targets, given the relationship's name, without using reflection
-func (bo *Permission) GetMultipleRelationshipValue(relationshipName string) ([]goald.IBusinessObject, error) {
+func (bo *Permission) GetMultipleRelationshipValue(relationshipName string) ([]goald.IBusinessObject, goald.Error) {
 	switch relationshipName {
 
 	}
 
-	return nil, goald.Error("[GetMultipleRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return nil, goald.TechError("[GetMultipleRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -232,24 +248,36 @@ func (bo *Permission) GetMultipleRelationshipValue(relationshipName string) ([]g
 // ------------------------------------------------------------------------------------------------
 
 // checking a business object's general validity, without using reflection
-func (bo *Permission) IsModelValid() error {
+func (bo *Permission) IsModelValid() goald.Error {
 	if bo.Owner == nil {
-		return goald.Error("'Owner' is required on 'Permission'")
+		return goald.FuncError("'Owner' is required on 'Permission'")
 	}
 	if bo.Owner.GetID() <= 0 {
-		return goald.Error("'Owner' must reference an existing, persisted business object")
+		return goald.FuncError("'Owner' must reference an existing, persisted business object")
 	}
 	if !core.InSlice([]string{"PrincipalGroup", "User"}, string(bo.Owner.GetModelName())) {
-		return goald.Error("Invalid target model for 'Owner'")
+		return goald.FuncError("Invalid target model for 'Owner'")
 	}
 	if _, isLegitValue := bo.CreatorKind.Values()[bo.CreatorKind.Val()]; !isLegitValue {
-		return goald.Error("Invalid value '%d' for 'Permission.CreatorKind'", bo.CreatorKind.Val())
+		return goald.FuncError("Invalid value '%d' for 'Permission.CreatorKind'", bo.CreatorKind.Val())
 	}
 	if _, isLegitValue := bo.ModifierKind.Values()[bo.ModifierKind.Val()]; !isLegitValue {
-		return goald.Error("Invalid value '%d' for 'Permission.ModifierKind'", bo.ModifierKind.Val())
+		return goald.FuncError("Invalid value '%d' for 'Permission.ModifierKind'", bo.ModifierKind.Val())
+	}
+	if bo.PermissionType == 0 {
+		return goald.FuncError("'PermissionType' is mandatory and must have a non-zero value")
+	}
+	if _, isLegitValue := bo.PermissionType.Values()[bo.PermissionType.Val()]; !isLegitValue {
+		return goald.FuncError("Invalid value '%d' for 'Permission.PermissionType'", bo.PermissionType.Val())
+	}
+	if bo.ResourceType == "" {
+		return goald.FuncError("'ResourceType' is mandatory and must have a non-zero value")
+	}
+	if err := goald.CheckStringSize(bo.ResourceType, 24, 0); err != nil {
+		return goald.NewErrorC(err, "Invalid value for 'ResourceType'")
 	}
 	if _, isLegitValue := bo.Status.Values()[bo.Status.Val()]; !isLegitValue {
-		return goald.Error("Invalid value '%d' for 'Permission.Status'", bo.Status.Val())
+		return goald.FuncError("Invalid value '%d' for 'Permission.Status'", bo.Status.Val())
 	}
 
 	return nil
@@ -272,7 +300,26 @@ func (bo *Permission) DiffWith(other goald.IBusinessObject, forLinks map[string]
 // ------------------------------------------------------------------------------------------------
 
 // removing any cycles from the business object, without using reflection
-func (bo *Permission) RemoveCycles() {
+func (bo *Permission) WithRemovedCycles(visits *goald.CycleVisits) goald.IBusinessObject {
+	// this object is already being walked up the path: we're closing a cycle, so we cut it with a bare object
+	if visits.IsVisiting(bo) {
+		return visits.StubFor(bo)
+	}
+
+	// no need to walk again an object that's been fully walked already, e.g. a target shared by several objects
+	if visits.IsDone(bo) {
+		return bo
+	}
+
+	visits.StartVisiting(bo)
+
+	if bo.Owner != nil {
+		bo.Owner = bo.Owner.WithRemovedCycles(visits).(goald.IPermissionOwner)
+	}
+
+	visits.EndVisiting(bo)
+
+	return bo
 }
 
 // setting the models names on all the business objects associated with this one

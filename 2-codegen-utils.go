@@ -23,12 +23,12 @@ func buildRequiredRelationshipChecks(relationship *Relationship) []string {
 	if relationship.IsMultiple() {
 		checks := []string{
 			fmt.Sprintf(
-				"\tif len(bo.%s) == 0 {\n\t\treturn goald.Error(\"'%s' is required on '%s'\")\n\t}",
+				"\tif len(bo.%s) == 0 {\n\t\treturn goald.FuncError(\"'%s' is required on '%s'\")\n\t}",
 				relName, relName, relationship.owner.GetName()),
 		}
 
 		loopBody := []string{
-			fmt.Sprintf("\t\tif target.GetID() <= 0 {\n\t\t\treturn goald.Error(\"'%s' must reference an existing, persisted business object\")\n\t\t}", relName),
+			fmt.Sprintf("\t\tif target.GetID() <= 0 {\n\t\t\treturn goald.FuncError(\"'%s' must reference an existing, persisted business object\")\n\t\t}", relName),
 		}
 
 		if relationship.IsPolymorphic() {
@@ -39,7 +39,7 @@ func buildRequiredRelationshipChecks(relationship *Relationship) []string {
 			}
 
 			loopBody = append(loopBody, fmt.Sprintf(
-				"\t\tif !core.InSlice([]string{%s}, string(target.GetModelName())) {\n\t\t\treturn goald.Error(\"Invalid target model for '%s'\")\n\t\t}",
+				"\t\tif !core.InSlice([]string{%s}, string(target.GetModelName())) {\n\t\t\treturn goald.FuncError(\"Invalid target model for '%s'\")\n\t\t}",
 				strings.Join(allowed, ", "), relName))
 		}
 
@@ -50,10 +50,10 @@ func buildRequiredRelationshipChecks(relationship *Relationship) []string {
 
 	checks := []string{
 		fmt.Sprintf(
-			"\tif bo.%s == nil {\n\t\treturn goald.Error(\"'%s' is required on '%s'\")\n\t}",
+			"\tif bo.%s == nil {\n\t\treturn goald.FuncError(\"'%s' is required on '%s'\")\n\t}",
 			relName, relName, relationship.owner.GetName()),
 		fmt.Sprintf(
-			"\tif bo.%s.GetID() <= 0 {\n\t\treturn goald.Error(\"'%s' must reference an existing, persisted business object\")\n\t}",
+			"\tif bo.%s.GetID() <= 0 {\n\t\treturn goald.FuncError(\"'%s' must reference an existing, persisted business object\")\n\t}",
 			relName, relName),
 	}
 
@@ -65,7 +65,7 @@ func buildRequiredRelationshipChecks(relationship *Relationship) []string {
 		}
 
 		checks = append(checks, fmt.Sprintf(
-			"\tif !core.InSlice([]string{%s}, string(bo.%s.GetModelName())) {\n\t\treturn goald.Error(\"Invalid target model for '%s'\")\n\t}",
+			"\tif !core.InSlice([]string{%s}, string(bo.%s.GetModelName())) {\n\t\treturn goald.FuncError(\"Invalid target model for '%s'\")\n\t}",
 			strings.Join(allowed, ", "), relName, relName))
 	}
 
@@ -87,7 +87,7 @@ func buildMandatoryInputChecks(field IField) string {
 	fieldName := field.GetName()
 
 	return fmt.Sprintf(
-		"\tif bo.%s == %s {\n\t\treturn goald.Error(\"'%s' is mandatory and must have a non-zero value\")\n\t}",
+		"\tif bo.%s == %s {\n\t\treturn goald.FuncError(\"'%s' is mandatory and must have a non-zero value\")\n\t}",
 		fieldName, zeroValue, fieldName)
 }
 
@@ -130,7 +130,7 @@ func buildFloatFormatChecks(field IField) string {
 	}
 
 	return fmt.Sprintf(
-		"\tif err := goald.CheckFloatFormat(%s, %d, %d, %d); err != nil {\n\t\treturn goald.ErrorC(err, \"Invalid value for '%s'\")\n\t}",
+		"\tif err := goald.CheckFloatFormat(%s, %d, %d, %d); err != nil {\n\t\treturn goald.NewErrorC(err, \"Invalid value for '%s'\")\n\t}",
 		valueExpr, floatFmt.GetTotalDigits(), floatFmt.GetDecimals(), bitSize, fieldName)
 }
 
@@ -156,7 +156,7 @@ func buildStringSizeChecks(field IField) string {
 	fieldName := field.GetName()
 
 	return fmt.Sprintf(
-		"\tif err := goald.CheckStringSize(bo.%s, %d, %d); err != nil {\n\t\treturn goald.ErrorC(err, \"Invalid value for '%s'\")\n\t}",
+		"\tif err := goald.CheckStringSize(bo.%s, %d, %d); err != nil {\n\t\treturn goald.NewErrorC(err, \"Invalid value for '%s'\")\n\t}",
 		fieldName, strField.GetSize(), strField.GetAtLeast(), fieldName)
 }
 
@@ -192,7 +192,7 @@ func buildIntRangeChecks(field IField) string {
 	fieldName := field.GetName()
 
 	return fmt.Sprintf(
-		"\tif err := goald.CheckIntRange(int64(bo.%s), %d, %t, %d, %t); err != nil {\n\t\treturn goald.ErrorC(err, \"Invalid value for '%s'\")\n\t}",
+		"\tif err := goald.CheckIntRange(int64(bo.%s), %d, %t, %d, %t); err != nil {\n\t\treturn goald.NewErrorC(err, \"Invalid value for '%s'\")\n\t}",
 		fieldName, min, minSet, max, maxSet, fieldName)
 }
 
@@ -210,7 +210,7 @@ func buildEqualLenChecks(field IField) string {
 	propName := intField.equalLenTo.GetName()
 
 	return fmt.Sprintf(
-		"\tif bo.%s != len(bo.%s) {\n\t\treturn goald.Error(\"'%s' must be equal to the number of '%s'\")\n\t}",
+		"\tif bo.%s != len(bo.%s) {\n\t\treturn goald.FuncError(\"'%s' must be equal to the number of '%s'\")\n\t}",
 		fieldName, propName, fieldName, propName)
 }
 
@@ -246,7 +246,7 @@ func buildFloatRangeChecks(field IField) string {
 	fieldName := field.GetName()
 
 	return fmt.Sprintf(
-		"\tif err := goald.CheckFloatRange(float64(bo.%s), %v, %t, %v, %t); err != nil {\n\t\treturn goald.ErrorC(err, \"Invalid value for '%s'\")\n\t}",
+		"\tif err := goald.CheckFloatRange(float64(bo.%s), %v, %t, %v, %t); err != nil {\n\t\treturn goald.NewErrorC(err, \"Invalid value for '%s'\")\n\t}",
 		fieldName, min, minSet, max, maxSet, fieldName)
 }
 
@@ -262,7 +262,7 @@ func buildEnumValueChecks(field IField) string {
 	fieldName := field.GetName()
 
 	return fmt.Sprintf(
-		"\tif _, isLegitValue := bo.%[1]s.Values()[bo.%[1]s.Val()]; !isLegitValue {\n\t\treturn goald.Error(\"Invalid value '%%d' for '%[2]s.%[1]s'\", bo.%[1]s.Val())\n\t}",
+		"\tif _, isLegitValue := bo.%[1]s.Values()[bo.%[1]s.Val()]; !isLegitValue {\n\t\treturn goald.FuncError(\"Invalid value '%%d' for '%[2]s.%[1]s'\", bo.%[1]s.Val())\n\t}",
 		fieldName, field.ownerModel().GetName())
 }
 

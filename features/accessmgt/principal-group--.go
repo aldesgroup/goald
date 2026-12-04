@@ -3,6 +3,7 @@ package accessmgt
 
 import (
 	"github.com/aldesgroup/goald"
+	g "github.com/aldesgroup/goald"
 	"github.com/aldesgroup/goald/_include/accessmgt/model"
 )
 
@@ -19,7 +20,5 @@ func init() {
 	model.PrincipalGroup().Name().SetSize(24).SetUnique()
 	model.PrincipalGroup().Description().SetSize(64)
 
-	model.PrincipalGroup().SetListLoadingConfig(model.PrincipalGroup().ReadWithFirstLayer())
-
-	goald.SetAutoCRUD[*PrincipalGroup](groupAUTH)
+	goald.SetAutoCRUD[*PrincipalGroup](g.InGroup(groupAUTH).ListBObjsWith(g.WithFirstLayerOf[*PrincipalGroup]()))
 }

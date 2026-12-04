@@ -43,11 +43,11 @@ func init() {
 // Main bootstrapping function
 // ----------------------------------------------------------------------------
 
-func doBootstrapDevice(logger logging.ILogger, bloContext g.BloContext, req *iot.DeviceBootstrapRequest) (*iot.DeviceBootstrap, error) {
+func doBootstrapDevice(logger logging.ILogger, bloContext g.BloContext, req *iot.DeviceBootstrapRequest) (*iot.DeviceBootstrap, goald.Error) {
 	// loading the device's public factory cert
 	factoryCert, errLoadCert := loadCert([]byte(req.FactoryCertPEM))
 	if errLoadCert != nil {
-		return nil, g.ErrorC(errLoadCert, "Error while loading the device's public factory cert")
+		return nil, g.NewErrorC(errLoadCert, "Error while loading the device's public factory cert")
 	}
 
 	// checking the factory cert is legit, i.e. derived from the common intermediate factory cert
@@ -60,11 +60,11 @@ func doBootstrapDevice(logger logging.ILogger, bloContext g.BloContext, req *iot
 	// decoding the payload and the signature
 	payloadBytes, errDecode := base64.StdEncoding.DecodeString(req.PayloadB64)
 	if errDecode != nil {
-		return nil, g.ErrorC(errDecode, "Could not decode the payload")
+		return nil, g.TechErrorC(errDecode, "Could not decode the payload")
 	}
 	signatureBytes, errDecode := base64.StdEncoding.DecodeString(req.SignatureB64)
 	if errDecode != nil {
-		return nil, g.ErrorC(errDecode, "Could not decode the signature")
+		return nil, g.TechErrorC(errDecode, "Could not decode the signature")
 	}
 
 	// verifying the signature
@@ -75,7 +75,7 @@ func doBootstrapDevice(logger logging.ILogger, bloContext g.BloContext, req *iot
 	// unmarshalling the payload
 	payload := &iot.DeviceBootstrapPayload{}
 	if errUnmarsh := json.Unmarshal(payloadBytes, payload); errUnmarsh != nil {
-		return nil, g.ErrorC(errUnmarsh, "Payload could not be unmarshaled!")
+		return nil, g.TechErrorC(errUnmarsh, "Payload could not be unmarshaled!")
 	}
 
 	// anti-replay measure
@@ -109,38 +109,38 @@ func doBootstrapDevice(logger logging.ILogger, bloContext g.BloContext, req *iot
 // ----------------------------------------------------------------------------
 
 // Load a given certificate
-func loadCert(certBytes []byte) (*x509.Certificate, error) {
+func loadCert(certBytes []byte) (*x509.Certificate, goald.Error) {
 	// Decoding the given certificate
 	pemBlock, _ := pem.Decode(certBytes)
 	if pemBlock == nil {
-		return nil, g.Error("Invalid or empty certificate")
+		return nil, g.FuncError("Invalid or empty certificate")
 	}
 	if pemBlock.Type != "CERTIFICATE" {
-		return nil, g.Error("Bad certificate type ('%s' instead of 'CERTIFICATE')", pemBlock.Type)
+		return nil, g.FuncError("Bad certificate type ('%s' instead of 'CERTIFICATE')", pemBlock.Type)
 	}
 
 	// Parsing it to an object
 	cert, errParse := x509.ParseCertificate(pemBlock.Bytes)
 	if errParse != nil {
-		return nil, g.ErrorC(errParse, "Could not parse the given certificate")
+		return nil, g.TechErrorC(errParse, "Could not parse the given certificate")
 	}
 
 	return cert, nil
 }
 
 // Verify the RSA-PKCS1v15 SHA-256 signature of the payload, using the factory cert
-func verifyPayloadSignature(factoryCert *x509.Certificate, payload []byte, signature []byte) error {
+func verifyPayloadSignature(factoryCert *x509.Certificate, payload []byte, signature []byte) goald.Error {
 	// retrieving the public key
 	publicKey, isRSA := factoryCert.PublicKey.(*rsa.PublicKey)
 	if !isRSA {
-		return goald.Error("factory public key is not RSA")
+		return goald.FuncError("factory public key is not RSA")
 	}
 
 	// computing the hash of the payload
 	payloadHash := sha256.Sum256(payload)
 
 	// verifyoing the signature
-	return rsa.VerifyPKCS1v15(publicKey, crypto.SHA256, payloadHash[:], signature)
+	return g.TechErrorC(rsa.VerifyPKCS1v15(publicKey, crypto.SHA256, payloadHash[:], signature), "Failed to verify payload signature")
 }
 
 // isFreshCall checks :

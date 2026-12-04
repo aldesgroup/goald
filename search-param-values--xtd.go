@@ -146,6 +146,11 @@ func (bo *SearchParamValues) GetModelName() utils.ModelName {
 	return "SearchParamValues"
 }
 
+// returning whether this SearchParamValues is nil; works even on a nil pointer, which a nil check on the interface wouldn't detect
+func (bo *SearchParamValues) IsNil() bool {
+	return bo == nil
+}
+
 // ------------------------------------------------------------------------------------------------
 // Property values <-> string conversion
 // ------------------------------------------------------------------------------------------------
@@ -169,7 +174,7 @@ func (bo *SearchParamValues) GetValueAsString(propertyName string) string {
 }
 
 // setting a property's value with a given string value, without using reflection
-func (bo *SearchParamValues) SetValueAsString(propertyName string, valueAsString string) error {
+func (bo *SearchParamValues) SetValueAsString(propertyName string, valueAsString string) Error {
 	switch propertyName {
 	case "Creation":
 		bo.Creation = core.StringToDate(valueAsString, "Creation")
@@ -183,7 +188,7 @@ func (bo *SearchParamValues) SetValueAsString(propertyName string, valueAsString
 		bo.PageSize = core.StringToInt(valueAsString, "PageSize")
 	}
 
-	return Error("[SetValueAsString] Unknown property: %T.%s", bo, propertyName)
+	return TechError("[SetValueAsString] Unknown property: %T.%s", bo, propertyName)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -200,48 +205,48 @@ func (bo *SearchParamValues) SetParent(parent IBusinessObject) {
 }
 
 // setting a single-valued relationship's target, given the relationship's name, without using reflection
-func (bo *SearchParamValues) SetRelationshipValue(relationshipName string, value IBusinessObject) error {
+func (bo *SearchParamValues) SetRelationshipValue(relationshipName string, value IBusinessObject) Error {
 	switch relationshipName {
 
 	}
 
-	return Error("[SetRelationshipValue] Unknown or non-single-valued relationship: %T.%s", bo, relationshipName)
+	return TechError("[SetRelationshipValue] Unknown or non-single-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // appending a target to a multi-valued relationship, given the relationship's name, without using reflection
-func (bo *SearchParamValues) AddRelationshipValue(relationshipName string, value IBusinessObject) error {
+func (bo *SearchParamValues) AddRelationshipValue(relationshipName string, value IBusinessObject) Error {
 	switch relationshipName {
 
 	}
 
-	return Error("[AddRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return TechError("[AddRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // resetting a multi-valued relationship to an empty slice, given the relationship's name, without using reflection
-func (bo *SearchParamValues) ClearRelationshipValue(relationshipName string) error {
+func (bo *SearchParamValues) ClearRelationshipValue(relationshipName string) Error {
 	switch relationshipName {
 
 	}
 
-	return Error("[ClearRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return TechError("[ClearRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // getting a single-valued relationship's target, given the relationship's name, without using reflection
-func (bo *SearchParamValues) GetSingleRelationshipValue(relationshipName string) (IBusinessObject, error) {
+func (bo *SearchParamValues) GetSingleRelationshipValue(relationshipName string) (IBusinessObject, Error) {
 	switch relationshipName {
 
 	}
 
-	return nil, Error("[GetSingleRelationshipValue]Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return nil, TechError("[GetSingleRelationshipValue]Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // getting a multi-valued relationship's targets, given the relationship's name, without using reflection
-func (bo *SearchParamValues) GetMultipleRelationshipValue(relationshipName string) ([]IBusinessObject, error) {
+func (bo *SearchParamValues) GetMultipleRelationshipValue(relationshipName string) ([]IBusinessObject, Error) {
 	switch relationshipName {
 
 	}
 
-	return nil, Error("[GetMultipleRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return nil, TechError("[GetMultipleRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -249,7 +254,7 @@ func (bo *SearchParamValues) GetMultipleRelationshipValue(relationshipName strin
 // ------------------------------------------------------------------------------------------------
 
 // checking a business object's general validity, without using reflection
-func (bo *SearchParamValues) IsModelValid() error {
+func (bo *SearchParamValues) IsModelValid() Error {
 
 	return nil
 }

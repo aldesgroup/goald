@@ -10,9 +10,9 @@ import (
 // Allowing a user or user group to operate on a URI Path
 type IPermission interface {
 	IBusinessObject
-	GetOwner() IPermissionOwner // returns the owner of the authorization
-	GetUriPath() string         // returns the allowed or restricted URI path; "/rest/resource/resid" means exact path, "/rest/resource/*" means all subpaths
-	GetType() PermissionType    // returns the type of the permission (read, write, delete)
+	GetOwner() IPermissionOwner       // returns the owner of the authorization
+	GetResourceType() utils.ModelName // returns the resource this permission applies to
+	GetType() PermissionType          // returns the type of the permission (read, write, delete)
 }
 
 // IPermissionOwner represents an entity that can own permissions
@@ -25,20 +25,21 @@ type IPermissionOwner interface {
 // whether it is a physical user or an external caller app; it is what "who is calling?" should resolve to
 type IPrincipal interface {
 	IPermissionOwner
-	GetKind() PrincipalKind              // returns the kind of this principal
-	GetPrincipalStatus() PrincipalStatus // returns the status of the principal
-	GetPrincipalLevel() PrincipalLevel   // returns the level of the principal
-	GetRealm() auth.Realm                // returns the realm to which this principal belongs
-	GetUniqueAuthID() string             // returns the unique identifier used for authentication
-	GetLabel() string                    // returns the label of this principal (full name for a user, service name for an app)
-	GetMemberships() []IPrincipalGroup   // returns the list of user groups the user is a member of
+	GetKind() PrincipalKind                             // returns the kind of this principal
+	GetPrincipalStatus() PrincipalStatus                // returns the status of the principal
+	GetPrincipalLevel() PrincipalLevel                  // returns the level of the principal
+	GetRealm() auth.Realm                               // returns the realm to which this principal belongs
+	GetUniqueAuthID() string                            // returns the unique identifier used for authentication
+	GetLabel() string                                   // returns the label of this principal (full name for a user, service name for an app)
+	GetMemberships() []IPrincipalGroup                  // returns the list of user groups the user is a member of
+	GetAllPermissions() map[utils.ModelName]IPermission // returns all permissions associated with this principal, including those inherited from groups
 }
 
 // IUser represents a physical user in the system
 type IUser interface {
 	IPrincipal
 	GetProfiles() []IUserProfile              // returns the list of profiles associated with this user
-	GetCurrentProfile() (IUserProfile, error) // returns the profile currently in use by the user
+	GetCurrentProfile() (IUserProfile, Error) // returns the profile currently in use by the user
 }
 
 // IUserProfile represents a profile associated with a user in a given application
@@ -49,8 +50,7 @@ type IUserProfile interface {
 	GetCurrentProfileLoading() ILoadingConfig // returns the loading configuration to use when loading the profile with the current user
 
 	// checks if access is allowed for this profile and returns an error if not;
-	// the second return value indicates whether the error is technical (true) or due to access denial (false)
-	CheckAccessAllowed(BloContext) (error, bool)
+	CheckAccessAllowed(BloContext) Error
 }
 
 // IPrincipalGroup represents a group of principals in the system
@@ -68,7 +68,7 @@ type IPrincipalGroup interface {
 // findOrCreatePrincipalFunc defines the signature for a function that maps the claims obtained from a validated bearer token to an IPrincipal.
 // An implementation should tell the kinds of principals apart based on the claims; it may create new users,
 // but should only look up other kinds of principals (e.g. external caller apps), never create them.
-type findOrCreatePrincipalFunc func(bloCtx BloContext, claims *auth.Claims) (IPrincipal, error)
+type findOrCreatePrincipalFunc func(bloCtx BloContext, claims *auth.Claims, configuredAdmins []string) (IPrincipal, Error)
 
 var findOrCreatePrincipalFn findOrCreatePrincipalFunc
 var findOrCreatePrincipalFnMx sync.Mutex

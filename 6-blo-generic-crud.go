@@ -14,15 +14,15 @@ import (
 )
 
 // SearchBusinessObjects searches for business objects based on the given query and search parameter values, and loads them according to the specified loading configuration.
-func SearchBusinessObjects(bloCtx BloContext, query IQuery, values ISearchParamValues, loadingConf ILoadingConfig) ([]IBusinessObject, error) {
+func SearchBusinessObjects(bloCtx BloContext, query IQuery, values ISearchParamValues, loadingConf ILoadingConfig) ([]IBusinessObject, Error) {
 	// performing some actions on the query params values before searching
 	if err := values.DoBeforeSearch(bloCtx); err != nil {
-		return nil, ErrorC(err, "Could not search for business objects since the query params values got an error")
+		return nil, NewErrorC(err, "Could not search for business objects since the query params values got an error")
 	}
 
 	// first we need to make sure the query params values are valid
 	if err := values.IsModelValid(); err != nil {
-		return nil, ErrorC(err, "Could not search for business objects since the query is not valid")
+		return nil, NewErrorC(err, "Could not search for business objects since the query is not valid")
 	}
 
 	// the relevant DAO for the task
@@ -36,7 +36,7 @@ func SearchBusinessObjects(bloCtx BloContext, query IQuery, values ISearchParamV
 
 	// performing some actions on the business objects after reading them
 	if err := afterLoad(bloCtx, loadingConf, results...); err != nil {
-		return nil, ErrorC(err, "Could not retrieve business objects since the post-load got an error")
+		return nil, NewErrorC(err, "Could not retrieve business objects since the post-load got an error")
 	}
 
 	// not much more logic for now
@@ -45,7 +45,7 @@ func SearchBusinessObjects(bloCtx BloContext, query IQuery, values ISearchParamV
 
 // CreateBusinessObjects creates new business objects in the database
 // WARNING: all the business objects must be of the same type (same model), this does not handle polymorphism
-func CreateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, bObjs ...BOTYPE) (createErr error) {
+func CreateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, bObjs ...BOTYPE) (createErr Error) {
 	if len(bObjs) == 0 {
 		return nil
 	}
@@ -56,7 +56,7 @@ func CreateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, bObjs ...B
 	// let's start a transaction if none is already started
 	beginTransactionHere, errBegin := bloCtx.BeginTransaction(model)
 	if errBegin != nil {
-		return ErrorC(errBegin, "Could not create object since a transaction could not be started")
+		return NewErrorC(errBegin, "Could not create object since a transaction could not be started")
 	}
 
 	// let's make sure the transaction is always ended, even if a panic occurs below,
@@ -69,7 +69,7 @@ func CreateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, bObjs ...B
 	defer func() {
 		if r := recover(); r != nil {
 			bloCtx.Trace("Recovered from panic while creating object(s): %v", r)
-			errEnd := bloCtx.EndTransaction(Error("Recovered from panic while creating object(s): %v", r))
+			errEnd := bloCtx.EndTransaction(TechError("Recovered from panic while creating object(s): %v", r))
 			panic(errEnd)
 		}
 
@@ -84,7 +84,7 @@ func CreateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, bObjs ...B
 
 		// when the operation has already failed, errEnd just wraps that same error, so we keep the original one
 		if errEnd != nil && createErr == nil {
-			createErr = ErrorC(errEnd, "Could not create object since the current transaction could not be terminated")
+			createErr = NewErrorC(errEnd, "Could not create object since the current transaction could not be terminated")
 		}
 	}()
 
@@ -95,7 +95,7 @@ func CreateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, bObjs ...B
 }
 
 // doCreateBusinessObjects does the actual creation of a new business objects in the database
-func doCreateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, model IBusinessObjectModel, bObjs ...BOTYPE) error {
+func doCreateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, model IBusinessObjectModel, bObjs ...BOTYPE) Error {
 	if len(bObjs) == 0 {
 		return nil
 	}
@@ -107,22 +107,22 @@ func doCreateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, model IB
 	for i, bObj := range bObjs {
 		// the business object should not have an ID already
 		if bObj.GetID() > 0 {
-			return Error("Could not create object since it already has an ID (%d)", bObj.GetID())
+			return FuncError("Could not create object since it already has an ID (%d)", bObj.GetID())
 		}
 
 		// do we have stuff to perform on the __BOBJ__ before inserting it ?
-		if err := bObj.ChangeBeforeInsert(bloCtx); err != nil {
-			return ErrorC(err, "Could not create object since the pre-insert got an error")
+		if err := bObj.CheckAndChangeBeforeInsert(bloCtx); err != nil {
+			return NewErrorC(err, "Could not create object (of type '%s') since the pre-insert got an error", bObj.GetModelName())
 		}
 
 		// check of the validity regarding the model constraints
 		if err := bObj.IsModelValid(); err != nil {
-			return ErrorC(err, "Could not create object since it is not valid regarding its model constraints")
+			return NewErrorC(err, "Could not create object (of type '%s') since it is not valid regarding its model constraints", bObj.GetModelName())
 		}
 
 		// check of "functional / business" validity
 		if err := bObj.IsValid(bloCtx); err != nil {
-			return ErrorC(err, "Could not create object since it is not valid")
+			return NewErrorC(err, "Could not create object (of type '%s') since it is not valid", bObj.GetModelName())
 		}
 
 		// let's also keep track of the BO number in the given slice, so that we can
@@ -147,7 +147,7 @@ func doCreateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, model IB
 	// executing the insert request, which should result in all the BOs getting an ID
 	rowToIDMap, errCreate := dao.ExecCreateQuery(iBObjs...)
 	if errCreate != nil {
-		return ErrorC(errCreate, "Error while performing insert query for '%s'", dao.getModelName())
+		return NewErrorC(errCreate, "Error while performing insert query for '%s'", dao.getModelName())
 	}
 
 	// consolidating the DB IDs back into the business objects
@@ -157,7 +157,7 @@ func doCreateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, model IB
 
 	// so far, we've just handle the entities' properties and persisted single links; let's now handle the multiple links
 	if errLinks := dao.ExecCreateLinksQueries(iBObjs...); errLinks != nil {
-		return ErrorC(errLinks, "Error while performing insert links for '%s'", dao.getModelName())
+		return NewErrorC(errLinks, "Error while performing insert links for '%s'", dao.getModelName())
 	}
 
 	// TODO inserting all the links that waited for the current entity to be inserted in DB before getting inserted themselves
@@ -171,7 +171,7 @@ func doCreateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, model IB
 	// we have stuff to do after the insertion ? yeah ? really ? let's do it now !
 	for _, bObj := range bObjs {
 		if err := bObj.ChangeAfterInsert(bloCtx); err != nil {
-			return ErrorC(err, "Could not post-insert object since it got an error")
+			return NewErrorC(err, "Could not post-insert object since it got an error")
 		}
 	}
 
@@ -180,7 +180,7 @@ func doCreateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, model IB
 }
 
 // doCreateDependentBusinessObjects creates all the business objects that are linked exclusively to the given business objects (children) if any, in a single transaction
-func doCreateDependentBusinessObjects(bloCtx BloContext, model IBusinessObjectModel, iBObjs ...IBusinessObject) error {
+func doCreateDependentBusinessObjects(bloCtx BloContext, model IBusinessObjectModel, iBObjs ...IBusinessObject) Error {
 	// handling all the children relationships this model of business objects may have, if any
 	for _, relationship := range model.getRelationshipsWithRequiredBackref() {
 		// gathering all the children, by type - because we may have polymorphic children, and we want to create them in batches of the same type
@@ -211,7 +211,7 @@ func doCreateDependentBusinessObjects(bloCtx BloContext, model IBusinessObjectMo
 				}
 
 				// adding the single child to the grouping by type if it exists
-				if child != nil {
+				if !IsNilBO(child) {
 
 					// making sure the child knows its parent
 					child.SetParent(bObj)
@@ -226,7 +226,7 @@ func doCreateDependentBusinessObjects(bloCtx BloContext, model IBusinessObjectMo
 		for childType, children := range childrenByType {
 			childModel := modelFor(childType, true)
 			if err := doCreateBusinessObjects(bloCtx, childModel, children...); err != nil {
-				return ErrorC(err, "Could not create child objects for relationship '%s.%s'", model.GetName(), relationship.name)
+				return NewErrorC(err, "Could not create child objects for relationship '%s.%s'", model.GetName(), relationship.name)
 			}
 		}
 	}
@@ -235,7 +235,7 @@ func doCreateDependentBusinessObjects(bloCtx BloContext, model IBusinessObjectMo
 }
 
 // ReadBusinessObjects reads the specified business objects from the database according to the given loading configuration.
-func ReadBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, loadingConf ILoadingConfig, bObjs ...BOTYPE) error {
+func ReadBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, loadingConf ILoadingConfig, bObjs ...BOTYPE) Error {
 	// logObjs(bloCtx, bObjs, "Reading business objects with loading config: %s", loadingConf.ToString())
 
 	// first, caching the business objects, whilst computing the IDs mapped by their model
@@ -255,37 +255,37 @@ func ReadBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, loadingConf 
 
 		// calling the right DAO method
 		if errRead := dao.ExecReadQuery(bObjIDs, bloCtx.bObjCache()); errRead != nil {
-			return ErrorC(errRead, "Error while performing read query for '%s'", dao.getModelName())
+			return NewErrorC(errRead, "Error while performing read query for '%s'", dao.getModelName())
 		}
 
 		// checking if all the business objects were read
 		for _, bObjID := range bObjIDs {
 			bObj := bloCtx.bObjCache().Get(modelName, bObjID.(BObjID))
 			if bObj == nil || bObj.GetCreation() == nil {
-				return ErrorC(ErrBoNotFound, "Business object '%s' with ID %d was not found in the database", modelName, bObjID)
+				return funcErrorC(ErrBoNotFound, "Business object '%s' with ID %d was not found in the database", modelName, bObjID)
 			}
 		}
 	}
 
 	// performing some actions on the business objects after reading them
 	if err := afterLoad(bloCtx, loadingConf, bObjs...); err != nil {
-		return ErrorC(err, "Could not read business objects since the post-load got an error")
+		return NewErrorC(err, "Could not read business objects since the post-load got an error")
 	}
 
 	return nil
 }
 
 // afterLoad performs some actions on the business objects after reading them
-func afterLoad[BOTYPE IBusinessObject](bloCtx BloContext, loadingConf ILoadingConfig, bObjs ...BOTYPE) error {
+func afterLoad[BOTYPE IBusinessObject](bloCtx BloContext, loadingConf ILoadingConfig, bObjs ...BOTYPE) Error {
 	// now, loading some relationships, if the loading config requires it
 	if err := ReadRelationships(bloCtx, loadingConf, bObjs...); err != nil {
-		return ErrorC(err, "Could not read business objects' relationships")
+		return NewErrorC(err, "Could not read business objects' relationships")
 	}
 
 	// we check that this entity can be read, given the context, and maybe do some changes
 	for _, bObj := range bObjs {
 		if err := bObj.CheckAndChangeAfterRead(bloCtx); err != nil {
-			return err
+			return NewErrorC(err, "Error while checking and changing after read for business object '%s' with ID %d", bObj.GetModelName(), bObj.GetID())
 		}
 	}
 
@@ -293,7 +293,7 @@ func afterLoad[BOTYPE IBusinessObject](bloCtx BloContext, loadingConf ILoadingCo
 }
 
 // ReadRelationships reads the relationships of the given business objects, according to the given loading configuration
-func ReadRelationships[BOTYPE IBusinessObject](bloCtx BloContext, loadingConf ILoadingConfig, bObjs ...BOTYPE) error {
+func ReadRelationships[BOTYPE IBusinessObject](bloCtx BloContext, loadingConf ILoadingConfig, bObjs ...BOTYPE) Error {
 	// no loading config, so nothing to do
 	if loadingConf == nil {
 		return nil
@@ -319,9 +319,9 @@ func ReadRelationships[BOTYPE IBusinessObject](bloCtx BloContext, loadingConf IL
 				for _, bObj := range bObjs {
 					target, errGet := bObj.GetSingleRelationshipValue(relationship.GetName())
 					if errGet != nil {
-						return errGet
+						return NewErrorC(errGet, "Could not get single relationship value for '%s'", relationship.GetName())
 					}
-					if target != nil {
+					if !IsNilBO(target) {
 						allLoadedTargets = append(allLoadedTargets, target)
 					}
 				}
@@ -338,7 +338,7 @@ func ReadRelationships[BOTYPE IBusinessObject](bloCtx BloContext, loadingConf IL
 					// retrieving the "empty" target business objects (ID - and model, for polymorphic targets - only)
 					targets, errRead := dao.ExecReadRelationshipQuery(bObjIDs, relationship.GetName(), bloCtx.bObjCache())
 					if errRead != nil {
-						return ErrorC(errRead, "Could not read relationship '%s.%s'", relationship.owner.GetName(), relationship.GetName())
+						return NewErrorC(errRead, "Could not read relationship '%s.%s'", relationship.owner.GetName(), relationship.GetName())
 					}
 
 					allLoadedTargets = append(allLoadedTargets, targets...)
@@ -362,7 +362,7 @@ func ReadRelationships[BOTYPE IBusinessObject](bloCtx BloContext, loadingConf IL
 
 // UpdateBusinessObjects updates existing business objects in the database
 // WARNING: all the business objects must be of the same type (same model), this does not handle polymorphism
-func UpdateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, bObjs ...BOTYPE) (updateErr error) {
+func UpdateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, bObjs ...BOTYPE) (updateErr Error) {
 	if len(bObjs) == 0 {
 		return nil
 	}
@@ -373,7 +373,7 @@ func UpdateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, bObjs ...B
 	// let's start a transaction if none is already started
 	beginTransactionHere, errBegin := bloCtx.BeginTransaction(model)
 	if errBegin != nil {
-		return ErrorC(errBegin, "Could not update object since a transaction could not be started")
+		return NewErrorC(errBegin, "Could not update object since a transaction could not be started")
 	}
 
 	// let's make sure the transaction is always ended, even if a panic occurs below,
@@ -385,8 +385,10 @@ func UpdateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, bObjs ...B
 	}
 	defer func() {
 		if r := recover(); r != nil {
-			bloCtx.Trace("Recovered from panic while updating object(s): %v", r)
-			errEnd := bloCtx.EndTransaction(Error("Recovered from panic while updating object(s): %v", r))
+			if bloCtx.IsTraceEnabled() {
+				bloCtx.Trace(fmt.Sprintf("Recovered from panic while updating object(s): %v", r))
+			}
+			errEnd := bloCtx.EndTransaction(TechError("Recovered from panic while updating object(s): %v", r))
 			panic(errEnd)
 		}
 
@@ -401,7 +403,7 @@ func UpdateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, bObjs ...B
 
 		// when the operation has already failed, errEnd just wraps that same error, so we keep the original one
 		if errEnd != nil && updateErr == nil {
-			updateErr = ErrorC(errEnd, "Could not update object since the current transaction could not be terminated")
+			updateErr = NewErrorC(errEnd, "Could not update object since the current transaction could not be terminated")
 		}
 	}()
 
@@ -412,7 +414,7 @@ func UpdateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, bObjs ...B
 }
 
 // doUpdateBusinessObjects does the actual update of existing business objects in the database
-func doUpdateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, model IBusinessObjectModel, bObjs ...BOTYPE) error {
+func doUpdateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, model IBusinessObjectModel, bObjs ...BOTYPE) Error {
 	if len(bObjs) == 0 {
 		return nil
 	}
@@ -441,23 +443,23 @@ func doUpdateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, model IB
 		// 	return NewErrC(err, "Could not update entity '%s' because it is deleted", ToEntityFullReference(updated))
 		// }
 
-		// we make sure the updated entity bears the right technical info, to avoid corruption from the outside
+		// we make sure the updated entity bears the right Error { info, to avoid corruption from the outside
 		updated.setCreation(instore.GetCreation())
 		updated.setCreatedBy(instore.GetCreatedByID(), instore.GetCreatorKind())
 
 		// can we update this entity ? does it need any changes before the update ?
 		if err := updated.CheckAndChangeBeforeUpdate(bloCtx, instore); err != nil {
-			return ErrorC(err, "Could not update entity '%s' because this update is not allowed", KeyFor(updated))
+			return NewErrorC(err, "Could not update entity '%s' because this update is not allowed", KeyFor(updated))
 		}
 
 		// check of validity constraints put on the corresponding schema
 		if err := updated.IsModelValid(); err != nil {
-			return ErrorC(err, "Could not update entity '%s' since it is not valid", KeyFor(updated))
+			return NewErrorC(err, "Could not update entity '%s' since it is not valid", KeyFor(updated))
 		}
 
 		// check of "functional / business" validity
 		if err := updated.IsValid(bloCtx); err != nil {
-			return ErrorC(err, "Could not update entity '%s' since it is not valid", KeyFor(updated))
+			return NewErrorC(err, "Could not update entity '%s' since it is not valid", KeyFor(updated))
 		}
 
 		// updating some tracking info
@@ -479,19 +481,19 @@ func doUpdateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, model IB
 
 	// pushing the business objects into the DB !
 	if err := dao.ExecUpdateQuery(iBObjs...); err != nil {
-		return ErrorC(err, "Could not update the '%s' instances because of a problem with the DB", model.GetName())
+		return NewErrorC(err, "Could not update the '%s' instances because of a problem with the DB", model.GetName())
 	}
 
 	// now, handling the links
 	if err := doUpdateBusinessObjectLinks(dao, bObjs, bObjsInDB, loadingConf); err != nil {
-		return ErrorC(err, "Could not update the '%s' instances' links because of a problem with the DB", model.GetName())
+		return NewErrorC(err, "Could not update the '%s' instances' links because of a problem with the DB", model.GetName())
 	}
 
 	// now doing some work on the given BOs, after the update
 	for _, bObj := range bObjs {
 		// we have stuff to do after the update ? yeah ? really ? let's do it now !
 		if err := bObj.ChangeAfterUpdate(bloCtx); err != nil {
-			return ErrorC(err, "Could not post-update '%s' because it got an error", KeyFor(bObj))
+			return NewErrorC(err, "Could not post-update '%s' because it got an error", KeyFor(bObj))
 		}
 
 		// // tracking the diffs brought to the entity through this update
@@ -507,7 +509,7 @@ func doUpdateBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, model IB
 
 // doUpdateBusinessObjectLinks updates the links for the given business objects by computing the differences
 // with their counterparts in the database and executing the necessary add and remove link queries.
-func doUpdateBusinessObjectLinks[BOTYPE IBusinessObject](dao IBusinessObjectDAO, bObjs []BOTYPE, bObjsInDB []BOTYPE, loadingConf ILoadingConfig) error {
+func doUpdateBusinessObjectLinks[BOTYPE IBusinessObject](dao IBusinessObjectDAO, bObjs []BOTYPE, bObjsInDB []BOTYPE, loadingConf ILoadingConfig) Error {
 	// synthetic BOs bearing links to add to / remove from the DB
 	bObjsWithLinksToAdd := make([]IBusinessObject, 0)
 	bObjsWithLinksToRemove := make([]IBusinessObject, 0)
@@ -530,12 +532,12 @@ func doUpdateBusinessObjectLinks[BOTYPE IBusinessObject](dao IBusinessObjectDAO,
 
 	// removing the links
 	if err := dao.ExecDeleteLinksQueries(bObjsWithLinksToRemove...); err != nil {
-		return ErrorC(err, "Could not remove the links for the business objects")
+		return NewErrorC(err, "Could not remove the links for the business objects")
 	}
 
 	// adding the links
 	if err := dao.ExecCreateLinksQueries(bObjsWithLinksToAdd...); err != nil {
-		return ErrorC(err, "Could not add the links for the business objects")
+		return NewErrorC(err, "Could not add the links for the business objects")
 	}
 
 	return nil
@@ -546,8 +548,10 @@ func doUpdateBusinessObjectLinks[BOTYPE IBusinessObject](dao IBusinessObjectDAO,
 // ----------------------------------------------------------------------------
 
 // SearchBusinessObject searches for a single business object matching the given query and search parameters.
-func SearchBusinessObject(bloCtx BloContext, query IQuery, values ISearchParamValues, loadingConf ILoadingConfig) (IBusinessObject, error) {
+// func SearchBusinessObject(bloCtx BloContext, query IQuery, values ISearchParamValues, loadingConf ILoadingConfig) (IBusinessObject, Error) {
+func SearchBusinessObject(bloCtx BloContext, query IQuery, values ISearchParamValues, loadingConf ILoadingConfig) (IBusinessObject, Error) {
 	// Searching the company in the DB
+	// result, errSearch := SearchBusinessObjects(bloCtx, query, values, loadingConf)
 	result, errSearch := SearchBusinessObjects(bloCtx, query, values, loadingConf)
 	if errSearch != nil {
 		return nil, errSearch
@@ -555,7 +559,7 @@ func SearchBusinessObject(bloCtx BloContext, query IQuery, values ISearchParamVa
 
 	// This should not happen
 	if len(result) > 1 {
-		return nil, fmt.Errorf("Multiple instances found for the given query")
+		return nil, TechError("Multiple instances found for the given query")
 	}
 
 	// If 1 BO found, return it
@@ -569,7 +573,8 @@ func SearchBusinessObject(bloCtx BloContext, query IQuery, values ISearchParamVa
 
 // CreateOrGet tries to create the given business object, and if it already exists (duplicate entry), it returns the existing one based on the search query and values.
 // The query and its values MUST be able to uniquely identify the existing business object in case of a duplicate entry.
-func CreateOrGet(bloCtx BloContext, bObj IBusinessObject, query IQuery, values ISearchParamValues, loadingConf ILoadingConfig) (IBusinessObject, error) {
+// func CreateOrGet(bloCtx BloContext, bObj IBusinessObject, query IQuery, values ISearchParamValues, loadingConf ILoadingConfig) (IBusinessObject, Error) {
+func CreateOrGet(bloCtx BloContext, bObj IBusinessObject, query IQuery, values ISearchParamValues, loadingConfig ILoadingConfig) (IBusinessObject, Error) {
 	modelName := string(bObj.GetModelName())
 
 	// trying to create the business object if it doesn't already exist
@@ -585,7 +590,8 @@ func CreateOrGet(bloCtx BloContext, bObj IBusinessObject, query IQuery, values I
 	// if we have a duplicate here, we just return the existing business object, using the search query & query values
 	if errors.Is(errCreate, DbErrorDUPLICATExENTRY) {
 		bloCtx.Debug("Duplicate entry for " + modelName + ", fetching existing one")
-		existing, errSearch := SearchBusinessObject(bloCtx, query, values, loadingConf)
+		// existing, errSearch := SearchBusinessObject(bloCtx, query, values, loadingConf)
+		existing, errSearch := SearchBusinessObject(bloCtx, query, values, loadingConfig)
 		if errSearch != nil {
 			bloCtx.Error(false, "Failed to search for existing "+modelName+": %v", errSearch)
 			return nil, errSearch
@@ -602,7 +608,7 @@ func CreateOrGet(bloCtx BloContext, bObj IBusinessObject, query IQuery, values I
 	}
 
 	// any other error should be returned as is
-	bloCtx.Error(false, "Failed to create a new "+modelName+": %s", errCreate.Error())
+	bloCtx.Error(false, "Failed to create a new "+modelName+": "+errCreate.Error())
 	return nil, errCreate
 }
 
@@ -616,7 +622,7 @@ func CreateOrGet(bloCtx BloContext, bObj IBusinessObject, query IQuery, values I
 // // WARNING: all the business objects must be of the same type (same model), this does not handle polymorphism
 // // WARNING: the multi-valued relationships and the dependent children are not handled yet, and neither are the post-insert /
 // // post-update hooks, since we can't tell which of the two happened
-// func UpsertBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, uniqueKey []IBusinessObjectProperty, bObjs ...BOTYPE) (upsertErr error) {
+// func UpsertBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, uniqueKey []IBusinessObjectProperty, bObjs ...BOTYPE) (upsertErr Error) {
 // 	if len(bObjs) == 0 {
 // 		return nil
 // 	}
@@ -656,7 +662,7 @@ func CreateOrGet(bloCtx BloContext, bObj IBusinessObject, query IQuery, values I
 // }
 
 // // doUpsertBusinessObjects does the actual insert or update of business objects in the database
-// func doUpsertBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, model IBusinessObjectModel, uniqueKey []IBusinessObjectProperty, bObjs ...BOTYPE) error {
+// func doUpsertBusinessObjects[BOTYPE IBusinessObject](bloCtx BloContext, model IBusinessObjectModel, uniqueKey []IBusinessObjectProperty, bObjs ...BOTYPE) Error {
 // 	if len(bObjs) == 0 {
 // 		return nil
 // 	}
@@ -697,7 +703,7 @@ func CreateOrGet(bloCtx BloContext, bObj IBusinessObject, query IQuery, values I
 // 		}
 
 // 		// do we have stuff to perform on the business object before inserting it ?
-// 		if err := bObj.ChangeBeforeInsert(bloCtx); err != nil {
+// 		if err := bObj.CheckAndChangeBeforeInsert(bloCtx); err != nil {
 // 			return ErrorC(err, "Could not upsert object since the pre-insert got an error")
 // 		}
 

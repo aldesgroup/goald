@@ -112,6 +112,11 @@ func (bo *User) GetModelName() utils.ModelName {
 	return "User"
 }
 
+// returning whether this User is nil; works even on a nil pointer, which a nil check on the interface wouldn't detect
+func (bo *User) IsNil() bool {
+	return bo == nil
+}
+
 // ------------------------------------------------------------------------------------------------
 // Property values <-> string conversion
 // ------------------------------------------------------------------------------------------------
@@ -157,7 +162,7 @@ func (bo *User) GetValueAsString(propertyName string) string {
 }
 
 // setting a property's value with a given string value, without using reflection
-func (bo *User) SetValueAsString(propertyName string, valueAsString string) error {
+func (bo *User) SetValueAsString(propertyName string, valueAsString string) goald.Error {
 	switch propertyName {
 	case "CreatedByID":
 		bo.CreatedByID = goald.BObjID(core.StringToInt64(valueAsString, "CreatedByID"))
@@ -198,7 +203,7 @@ func (bo *User) SetValueAsString(propertyName string, valueAsString string) erro
 		bo.UniqueAuthID = valueAsString
 	}
 
-	return goald.Error("[SetValueAsString] Unknown property: %T.%s", bo, propertyName)
+	return goald.TechError("[SetValueAsString] Unknown property: %T.%s", bo, propertyName)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -230,45 +235,45 @@ func (bo *User) SetParent(parent goald.IBusinessObject) {
 }
 
 // setting a single-valued relationship's target, given the relationship's name, without using reflection
-func (bo *User) SetRelationshipValue(relationshipName string, value goald.IBusinessObject) error {
+func (bo *User) SetRelationshipValue(relationshipName string, value goald.IBusinessObject) goald.Error {
 	switch relationshipName {
 
 	}
 
-	return goald.Error("[SetRelationshipValue] Unknown or non-single-valued relationship: %T.%s", bo, relationshipName)
+	return goald.TechError("[SetRelationshipValue] Unknown or non-single-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // appending a target to a multi-valued relationship, given the relationship's name, without using reflection
-func (bo *User) AddRelationshipValue(relationshipName string, value goald.IBusinessObject) error {
+func (bo *User) AddRelationshipValue(relationshipName string, value goald.IBusinessObject) goald.Error {
 	switch relationshipName {
 	case "MemberOf":
 		targetValue, ok := value.(goald.IPrincipalGroup)
 		if !ok {
-			return goald.Error("Expected a value of type 'goald.IPrincipalGroup' for 'User.MemberOf', got %T", value)
+			return goald.TechError("Expected a value of type 'goald.IPrincipalGroup' for 'User.MemberOf', got %T", value)
 		}
 		bo.MemberOf = append(bo.MemberOf, targetValue)
 		return nil
 	case "Permissions":
 		targetValue, ok := value.(goald.IPermission)
 		if !ok {
-			return goald.Error("Expected a value of type 'goald.IPermission' for 'User.Permissions', got %T", value)
+			return goald.TechError("Expected a value of type 'goald.IPermission' for 'User.Permissions', got %T", value)
 		}
 		bo.Permissions = append(bo.Permissions, targetValue)
 		return nil
 	case "Profiles":
 		targetValue, ok := value.(goald.IUserProfile)
 		if !ok {
-			return goald.Error("Expected a value of type 'goald.IUserProfile' for 'User.Profiles', got %T", value)
+			return goald.TechError("Expected a value of type 'goald.IUserProfile' for 'User.Profiles', got %T", value)
 		}
 		bo.Profiles = append(bo.Profiles, targetValue)
 		return nil
 	}
 
-	return goald.Error("[AddRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return goald.TechError("[AddRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // resetting a multi-valued relationship to an empty slice, given the relationship's name, without using reflection
-func (bo *User) ClearRelationshipValue(relationshipName string) error {
+func (bo *User) ClearRelationshipValue(relationshipName string) goald.Error {
 	switch relationshipName {
 	case "MemberOf":
 		bo.MemberOf = []goald.IPrincipalGroup{}
@@ -281,20 +286,20 @@ func (bo *User) ClearRelationshipValue(relationshipName string) error {
 		return nil
 	}
 
-	return goald.Error("[ClearRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return goald.TechError("[ClearRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // getting a single-valued relationship's target, given the relationship's name, without using reflection
-func (bo *User) GetSingleRelationshipValue(relationshipName string) (goald.IBusinessObject, error) {
+func (bo *User) GetSingleRelationshipValue(relationshipName string) (goald.IBusinessObject, goald.Error) {
 	switch relationshipName {
 
 	}
 
-	return nil, goald.Error("[GetSingleRelationshipValue]Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return nil, goald.TechError("[GetSingleRelationshipValue]Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // getting a multi-valued relationship's targets, given the relationship's name, without using reflection
-func (bo *User) GetMultipleRelationshipValue(relationshipName string) ([]goald.IBusinessObject, error) {
+func (bo *User) GetMultipleRelationshipValue(relationshipName string) ([]goald.IBusinessObject, goald.Error) {
 	switch relationshipName {
 	case "MemberOf":
 		memberOf := make([]goald.IBusinessObject, len(bo.MemberOf))
@@ -322,7 +327,7 @@ func (bo *User) GetMultipleRelationshipValue(relationshipName string) ([]goald.I
 		return profiles, nil
 	}
 
-	return nil, goald.Error("[GetMultipleRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
+	return nil, goald.TechError("[GetMultipleRelationshipValue] Unknown or non-multi-valued relationship: %T.%s", bo, relationshipName)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -330,51 +335,51 @@ func (bo *User) GetMultipleRelationshipValue(relationshipName string) ([]goald.I
 // ------------------------------------------------------------------------------------------------
 
 // checking a business object's general validity, without using reflection
-func (bo *User) IsModelValid() error {
+func (bo *User) IsModelValid() goald.Error {
 	if _, isLegitValue := bo.CreatorKind.Values()[bo.CreatorKind.Val()]; !isLegitValue {
-		return goald.Error("Invalid value '%d' for 'User.CreatorKind'", bo.CreatorKind.Val())
+		return goald.FuncError("Invalid value '%d' for 'User.CreatorKind'", bo.CreatorKind.Val())
 	}
 	if bo.Email == "" {
-		return goald.Error("'Email' is mandatory and must have a non-zero value")
+		return goald.FuncError("'Email' is mandatory and must have a non-zero value")
 	}
 	if err := goald.CheckStringSize(bo.Email, 64, 0); err != nil {
-		return goald.ErrorC(err, "Invalid value for 'Email'")
+		return goald.NewErrorC(err, "Invalid value for 'Email'")
 	}
 	if bo.FirstName == "" {
-		return goald.Error("'FirstName' is mandatory and must have a non-zero value")
+		return goald.FuncError("'FirstName' is mandatory and must have a non-zero value")
 	}
 	if err := goald.CheckStringSize(bo.FirstName, 24, 0); err != nil {
-		return goald.ErrorC(err, "Invalid value for 'FirstName'")
+		return goald.NewErrorC(err, "Invalid value for 'FirstName'")
 	}
 	if bo.LastName == "" {
-		return goald.Error("'LastName' is mandatory and must have a non-zero value")
+		return goald.FuncError("'LastName' is mandatory and must have a non-zero value")
 	}
 	if err := goald.CheckStringSize(bo.LastName, 32, 0); err != nil {
-		return goald.ErrorC(err, "Invalid value for 'LastName'")
+		return goald.NewErrorC(err, "Invalid value for 'LastName'")
 	}
 	if _, isLegitValue := bo.ModifierKind.Values()[bo.ModifierKind.Val()]; !isLegitValue {
-		return goald.Error("Invalid value '%d' for 'User.ModifierKind'", bo.ModifierKind.Val())
+		return goald.FuncError("Invalid value '%d' for 'User.ModifierKind'", bo.ModifierKind.Val())
 	}
 	if _, isLegitValue := bo.PrincipalLevel.Values()[bo.PrincipalLevel.Val()]; !isLegitValue {
-		return goald.Error("Invalid value '%d' for 'User.PrincipalLevel'", bo.PrincipalLevel.Val())
+		return goald.FuncError("Invalid value '%d' for 'User.PrincipalLevel'", bo.PrincipalLevel.Val())
 	}
 	if _, isLegitValue := bo.PrincipalStatus.Values()[bo.PrincipalStatus.Val()]; !isLegitValue {
-		return goald.Error("Invalid value '%d' for 'User.PrincipalStatus'", bo.PrincipalStatus.Val())
+		return goald.FuncError("Invalid value '%d' for 'User.PrincipalStatus'", bo.PrincipalStatus.Val())
 	}
 	if bo.Realm == "" {
-		return goald.Error("'Realm' is mandatory and must have a non-zero value")
+		return goald.FuncError("'Realm' is mandatory and must have a non-zero value")
 	}
 	if err := goald.CheckStringSize(bo.Realm, 24, 0); err != nil {
-		return goald.ErrorC(err, "Invalid value for 'Realm'")
+		return goald.NewErrorC(err, "Invalid value for 'Realm'")
 	}
 	if _, isLegitValue := bo.Status.Values()[bo.Status.Val()]; !isLegitValue {
-		return goald.Error("Invalid value '%d' for 'User.Status'", bo.Status.Val())
+		return goald.FuncError("Invalid value '%d' for 'User.Status'", bo.Status.Val())
 	}
 	if bo.UniqueAuthID == "" {
-		return goald.Error("'UniqueAuthID' is mandatory and must have a non-zero value")
+		return goald.FuncError("'UniqueAuthID' is mandatory and must have a non-zero value")
 	}
 	if err := goald.CheckStringSize(bo.UniqueAuthID, 64, 0); err != nil {
-		return goald.ErrorC(err, "Invalid value for 'UniqueAuthID'")
+		return goald.NewErrorC(err, "Invalid value for 'UniqueAuthID'")
 	}
 
 	return nil
@@ -403,13 +408,32 @@ func (bo *User) DiffWith(other goald.IBusinessObject, forLinks map[string]bool) 
 // ------------------------------------------------------------------------------------------------
 
 // removing any cycles from the business object, without using reflection
-func (bo *User) RemoveCycles() {
-	for _, target := range bo.Permissions {
-		core.PanicIfErr(target.SetRelationshipValue("Owner", nil))
+func (bo *User) WithRemovedCycles(visits *goald.CycleVisits) goald.IBusinessObject {
+	// this object is already being walked up the path: we're closing a cycle, so we cut it with a bare object
+	if visits.IsVisiting(bo) {
+		return visits.StubFor(bo)
 	}
-	for _, target := range bo.Profiles {
-		core.PanicIfErr(target.SetRelationshipValue("User", nil))
+
+	// no need to walk again an object that's been fully walked already, e.g. a target shared by several objects
+	if visits.IsDone(bo) {
+		return bo
 	}
+
+	visits.StartVisiting(bo)
+
+	for i, target := range bo.MemberOf {
+		bo.MemberOf[i] = target.WithRemovedCycles(visits).(goald.IPrincipalGroup)
+	}
+	for i, target := range bo.Permissions {
+		bo.Permissions[i] = target.WithRemovedCycles(visits).(goald.IPermission)
+	}
+	for i, target := range bo.Profiles {
+		bo.Profiles[i] = target.WithRemovedCycles(visits).(goald.IUserProfile)
+	}
+
+	visits.EndVisiting(bo)
+
+	return bo
 }
 
 // setting the models names on all the business objects associated with this one

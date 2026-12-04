@@ -1,6 +1,8 @@
 package goald
 
-import "database/sql"
+import (
+	"database/sql"
+)
 
 // ------------------------------------------------------------------------------------------------
 // Load - shared logic reused by every generated DAO's ExecReadQuery
@@ -12,11 +14,11 @@ type ReadContext struct {
 	Columns   string                                                          // the comma-separated column list, as it should appear in the SELECT statement
 	ObjectIDs []any                                                           // the list of business object IDs to read from the database
 	BoCache   *BObjCache                                                      // the cache for all the objects being read along the way
-	ScanRow   func(rows *sql.Rows, cache *BObjCache) (IBusinessObject, error) // instantiates & fills in one business object, from the current row
+	ScanRow   func(rows *sql.Rows, cache *BObjCache) (IBusinessObject, Error) // instantiates & fills in one business object, from the current row
 }
 
 // ExecRead performs the read query described by the given context and fills the provided business objects.
-func (baseDAO *BusinessObjectDAO) ExecRead(ctx *ReadContext) (err error) {
+func (baseDAO *BusinessObjectDAO) ExecRead(ctx *ReadContext) (err Error) {
 	// building the WHERE clause with the list of business object IDs to read - which depends on the DB type,
 	// since the placeholder syntax is different between Postgres and MySQL
 	where := " WHERE id IN " + baseDAO.makePlaceholdersString(len(ctx.ObjectIDs))
@@ -30,20 +32,20 @@ func (baseDAO *BusinessObjectDAO) ExecRead(ctx *ReadContext) (err error) {
 	// making sure we don't leak the rows/underlying connection
 	defer func() {
 		if errClose := rows.Close(); errClose != nil && err == nil {
-			err = ErrorC(errClose, "Could not close the rows")
+			err = TechErrorC(errClose, "Could not close the rows")
 		}
 	}()
 
 	// scanning each row into a business object, and returning the list of them
 	for rows.Next() {
 		if _, errScan := ctx.ScanRow(rows, ctx.BoCache); errScan != nil {
-			return ErrorC(errScan, "Could not scan the row into a business object")
+			return TechErrorC(errScan, "Could not scan the row into a business object")
 		}
 	}
 
 	// making sure we don't have any error from the rows iteration itself
 	if errRows := rows.Err(); errRows != nil {
-		return ErrorC(errRows, "Error iterating over the rows")
+		return TechErrorC(errRows, "Error iterating over the rows")
 	}
 
 	return nil
@@ -56,12 +58,12 @@ func (baseDAO *BusinessObjectDAO) ExecRead(ctx *ReadContext) (err error) {
 type ReadRelationshipContext struct {
 	Query     string                                        // the query to read the relationship's rows (but only the object's ID and sometimes model)
 	Args      []any                                         // the query's positional args
-	AttachRow func(rows *sql.Rows) (IBusinessObject, error) // scans one row into a target BO (ID, maybe model), and attaches it to the relevant business object it relates to
+	AttachRow func(rows *sql.Rows) (IBusinessObject, Error) // scans one row into a target BO (ID, maybe model), and attaches it to the relevant business object it relates to
 }
 
 // ExecReadRelationship runs the query described by the given context, and returns the resulting
 // "empty" target BOs, which have been attached to their respective parent business objects by the ScanRow function.
-func (baseDAO *BusinessObjectDAO) ExecReadRelationship(ctx *ReadRelationshipContext) (result []IBusinessObject, err error) {
+func (baseDAO *BusinessObjectDAO) ExecReadRelationship(ctx *ReadRelationshipContext) (result []IBusinessObject, err Error) {
 	rows, errQuery := baseDAO.Query(nil, ctx.Query, ctx.Args...)
 	if errQuery != nil {
 		return nil, baseDAO.HandleDbError(errQuery)
@@ -70,7 +72,7 @@ func (baseDAO *BusinessObjectDAO) ExecReadRelationship(ctx *ReadRelationshipCont
 	// making sure we don't leak the rows/underlying connection
 	defer func() {
 		if errClose := rows.Close(); errClose != nil && err == nil {
-			err = ErrorC(errClose, "Could not close the rows")
+			err = TechErrorC(errClose, "Could not close the rows")
 		}
 	}()
 
@@ -78,7 +80,7 @@ func (baseDAO *BusinessObjectDAO) ExecReadRelationship(ctx *ReadRelationshipCont
 	for rows.Next() {
 		target, errScan := ctx.AttachRow(rows)
 		if errScan != nil {
-			return nil, ErrorC(errScan, "Could not scan the relationship row")
+			return nil, TechErrorC(errScan, "Could not scan the relationship row")
 		}
 
 		result = append(result, target)
@@ -86,7 +88,7 @@ func (baseDAO *BusinessObjectDAO) ExecReadRelationship(ctx *ReadRelationshipCont
 
 	// handling errors
 	if errRows := rows.Err(); errRows != nil {
-		return nil, ErrorC(errRows, "Error iterating over the rows")
+		return nil, TechErrorC(errRows, "Error iterating over the rows")
 	}
 
 	return result, nil

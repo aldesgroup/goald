@@ -13,6 +13,12 @@ import (
 // Handling slices of business objects
 // ------------------------------------------------------------------------------------------------
 
+// IsNilBO returns true if the business object is a nil interface, or an interface holding a nil pointer
+// (e.g. an unset single-valued relationship), which a simple "== nil" check wouldn't catch
+func IsNilBO(bObj IBusinessObject) bool {
+	return bObj == nil || bObj.IsNil()
+}
+
 // AddAndGetIDs adds all the given business objects to the cache and returns a map of all their IDs grouped by model name.
 func (thisCache *BObjCache) AddAndGetIDs[BOTYPE IBusinessObject](bObjs []BOTYPE) (allBObjIDs map[utils.ModelName][]any) {
 	allBObjIDs = make(map[utils.ModelName][]any)
@@ -27,6 +33,71 @@ func (thisCache *BObjCache) AddAndGetIDs[BOTYPE IBusinessObject](bObjs []BOTYPE)
 	}
 
 	return
+}
+
+// ------------------------------------------------------------------------------------------------
+// Removing cycles from business objects
+// ------------------------------------------------------------------------------------------------
+
+type visitState int
+
+const (
+	visitStateVISITING visitState = iota + 1 // the business object is on the path currently being walked
+	visitStateDONE                           // the business object, and everything it leads to, has been fully walked
+)
+
+// CycleVisits keeps track of the business objects that have been, or are being, walked when removing cycles;
+// objects are tracked by identity, not by model name & ID, so that unsaved objects can't collide; it also
+// holds the stubs used to cut the cycles; being made of maps only, it is passed around by pointer, like the other caches
+type CycleVisits struct {
+	states map[IBusinessObject]visitState
+	stubs  map[boKey]IBusinessObject
+}
+
+func NewCycleVisits() *CycleVisits {
+	return &CycleVisits{
+		states: map[IBusinessObject]visitState{},
+		stubs:  map[boKey]IBusinessObject{},
+	}
+}
+
+// IsVisiting returns whether the given business object is on the path currently being walked, i.e. whether reaching it again closes a cycle
+func (thisVisits *CycleVisits) IsVisiting(bObj IBusinessObject) bool {
+	return thisVisits.states[bObj] == visitStateVISITING
+}
+
+// IsDone returns whether the given business object has already been fully walked
+func (thisVisits *CycleVisits) IsDone(bObj IBusinessObject) bool {
+	return thisVisits.states[bObj] == visitStateDONE
+}
+
+// StartVisiting marks the given business object as being on the path currently being walked
+func (thisVisits *CycleVisits) StartVisiting(bObj IBusinessObject) {
+	thisVisits.states[bObj] = visitStateVISITING
+}
+
+// EndVisiting marks the given business object as fully walked
+func (thisVisits *CycleVisits) EndVisiting(bObj IBusinessObject) {
+	thisVisits.states[bObj] = visitStateDONE
+}
+
+// StubFor returns a bare business object (model name & ID only) standing for the given one, to cut a cycle with;
+// a saved business object always gets the same stub, which is created and cached the first time it's needed,
+// whereas an unsaved one - which can't be identified by its ID - always gets a new stub
+func (thisVisits *CycleVisits) StubFor(bObj IBusinessObject) IBusinessObject {
+	if bObj.GetID() == 0 {
+		return NewBusinessObject(bObj.GetModelName(), 0)
+	}
+
+	key := boKey{id: bObj.GetID(), mdl: bObj.GetModelName()}
+	if stub, exists := thisVisits.stubs[key]; exists {
+		return stub
+	}
+
+	stub := NewBusinessObject(key.mdl, key.id)
+	thisVisits.stubs[key] = stub
+
+	return stub
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -57,7 +128,7 @@ func GetDuplicationCache(mode DuplicationMode, optCache ...*BObjCache) *BObjCach
 }
 
 // Makes a new slice with clones of the given business objects, and retrieves how they've being loaded
-func duplicateBOsWithLoading[BOTYPE IBusinessObject](model IBusinessObjectModel, bObjs []BOTYPE) (clones []BOTYPE, loadingConf ILoadingConfig, err error) {
+func duplicateBOsWithLoading[BOTYPE IBusinessObject](model IBusinessObjectModel, bObjs []BOTYPE) (clones []BOTYPE, loadingConf ILoadingConfig, err Error) {
 	// nothing to do here
 	if len(bObjs) == 0 {
 		return nil, nil, nil
@@ -76,12 +147,12 @@ func duplicateBOsWithLoading[BOTYPE IBusinessObject](model IBusinessObjectModel,
 	for i, bObj := range bObjs {
 		// not cloning a BO without an ID
 		if bObj.GetID() <= 0 {
-			return nil, nil, fmt.Errorf("cannot clone a business object without an ID (the one at index %d)", i)
+			return nil, nil, FuncError("cannot clone a business object without an ID (the one at index %d)", i)
 		}
 
 		// retrieving how the original BO has been loaded, so we can load the clone the same way
 		if i > 0 && !bObj.getLoaded().equals(ref.getLoaded()) {
-			return nil, nil, fmt.Errorf("the given business objects are not loaded the same way: %+v (0) vs %+v (%d)", ref.getLoaded(), bObj.getLoaded(), i)
+			return nil, nil, FuncError("the given business objects are not loaded the same way: %+v (0) vs %+v (%d)", ref.getLoaded(), bObj.getLoaded(), i)
 		}
 
 		// adding an empty BO of the same model with the same ID
@@ -101,7 +172,7 @@ func DuplicateSlice[BOTYPE IBusinessObject](bObjs []BOTYPE, mode DuplicationMode
 
 // // getUniqueKeyColumns checks that the given properties are a unique key of the given model - either a single UNIQUE field, or
 // // a declared unique combination of properties - and returns the corresponding comma-separated column list
-// func getUniqueKeyColumns(model IBusinessObjectModel, uniqueKey []IBusinessObjectProperty) (string, error) {
+// func getUniqueKeyColumns(model IBusinessObjectModel, uniqueKey []IBusinessObjectProperty) (string, goald.Error) {
 // 	if len(uniqueKey) == 0 {
 // 		return "", fmt.Errorf("no unique key given")
 // 	}
@@ -141,6 +212,7 @@ type ILoadingConfig interface {
 	getRelationshipsToLoad() []ILoadingConfig
 	getLoadedRelationships() loadedRelationships
 	getCurrentRelationship() *Relationship
+	getRelationshipsOwner() IBusinessObjectModel // the model whose relationships are loaded by this config
 	ToString(indent ...int) string
 }
 
@@ -152,9 +224,30 @@ type loadingConfig struct {
 	relationshipsNames  loadedRelationships
 }
 
+func (cfg *loadingConfig) getRelationshipsOwner() IBusinessObjectModel {
+	return cfg.relationshipsOwner
+}
+
+// returns a copy of this config attached to the given parent, so that a config can be safely shared and reused
+// (e.g. kept in a package variable) without being mutated by the configs nesting it
 func (cfg *loadingConfig) withParent(parent ILoadingConfig) ILoadingConfig {
-	cfg.parent = parent
-	return cfg
+	attached := *cfg
+	attached.parent = parent
+	return &attached
+}
+
+// adds sub-configs to this one; a root config (i.e. a Load, that is not about a relationship) has nothing to attach
+// by itself, so what it loads is loaded from this config's models instead
+func (cfg *loadingConfig) addSubConfigs(with []ILoadingConfig) {
+	for _, subConfig := range with {
+		if subConfig.getCurrentRelationship() == nil {
+			cfg.addSubConfigs(subConfig.getRelationshipsToLoad())
+			continue
+		}
+		cfg.relationshipsToLoad = append(cfg.relationshipsToLoad, subConfig.withParent(cfg))
+		cfg.relationshipsNames = append(cfg.relationshipsNames, loadedRelationship(subConfig.getCurrentRelationship().GetName()))
+	}
+	slices.Sort(cfg.relationshipsNames)
 }
 
 func (cfg *loadingConfig) getRelationshipsToLoad() []ILoadingConfig {
@@ -201,11 +294,7 @@ func Load(model IBusinessObjectModel, with ...ILoadingConfig) ILoadingConfig {
 	thisConfig := &loadingConfig{
 		relationshipsOwner: model,
 	}
-	for _, subConfig := range with {
-		thisConfig.relationshipsToLoad = append(thisConfig.relationshipsToLoad, subConfig.withParent(thisConfig))
-		thisConfig.relationshipsNames = append(thisConfig.relationshipsNames, loadedRelationship(subConfig.getCurrentRelationship().GetName()))
-	}
-	slices.Sort(thisConfig.relationshipsNames)
+	thisConfig.addSubConfigs(with)
 	return thisConfig
 }
 
@@ -214,26 +303,30 @@ func With(relationship *Relationship, with ...ILoadingConfig) ILoadingConfig {
 		relationshipsOwner:  relationship.owner,
 		currentRelationship: relationship,
 	}
-	for _, subConfig := range with {
-		thisConfig.relationshipsToLoad = append(thisConfig.relationshipsToLoad, subConfig.withParent(thisConfig))
-		thisConfig.relationshipsNames = append(thisConfig.relationshipsNames, loadedRelationship(subConfig.getCurrentRelationship().GetName()))
-	}
-	slices.Sort(thisConfig.relationshipsNames)
+	thisConfig.addSubConfigs(with)
 	return thisConfig
 }
 
-// ReadNoRelationship returns a loading config that loads only the direct relationships of the given business object type
-func (thisModel *businessObjectModel) ReadNoRelationship() ILoadingConfig {
-	return Load(thisModel)
-}
+// extractModels extracts all the business object models involved in the given loading config
+func extractModels(cfg ILoadingConfig) map[utils.ModelName]IBusinessObjectModel {
+	models := map[utils.ModelName]IBusinessObjectModel{}
 
-// ReadWithFirstLayer returns a loading config that loads only the direct relationships of the given business object type
-func (thisModel *businessObjectModel) ReadWithFirstLayer() ILoadingConfig {
-	firstLayer := []ILoadingConfig{}
-	for _, relationship := range core.GetSortedValues(thisModel.getRelationships()) {
-		firstLayer = append(firstLayer, With(relationship))
+	if cfg == nil {
+		return models
 	}
-	return Load(thisModel, firstLayer...)
+
+	if cfg.getCurrentRelationship() != nil {
+		for _, model := range cfg.getCurrentRelationship().getTargetModels() {
+			models[model.GetName()] = model
+		}
+	}
+	for _, subConfig := range cfg.getRelationshipsToLoad() {
+		for name, model := range extractModels(subConfig) {
+			models[name] = model
+		}
+	}
+
+	return models
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -253,6 +346,15 @@ func (loaded loadedRelationships) equals(other loadedRelationships) bool {
 		}
 	}
 	return true
+}
+
+func (loaded loadedRelationships) has(rel *Relationship) bool {
+	for _, r := range loaded {
+		if r == loadedRelationship(rel.GetName()) {
+			return true
+		}
+	}
+	return false
 }
 
 // ------------------------------------------------------------------------------------------------

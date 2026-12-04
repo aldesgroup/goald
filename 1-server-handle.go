@@ -128,7 +128,7 @@ func (thisReqCtx *httpRequestContext) serve(ep iEndpoint, w http.ResponseWriter,
 		}
 
 		// resolving the principal (user, ...) from the authenticated claims
-		principal, errPrincipal := webCtx.getPrincipalFromClaims(claims)
+		principal, errPrincipal := webCtx.getPrincipalFromClaims(claims, thisReqCtx.server.config.base().Admins)
 		if errPrincipal != nil {
 			resp.statusObj = hstatus.InternalServerError
 			resp.Message = errPrincipal.Error()
@@ -137,8 +137,8 @@ func (thisReqCtx *httpRequestContext) serve(ep iEndpoint, w http.ResponseWriter,
 		}
 
 		// checking if the principal is allowed to access the system
-		if errCheck, technicalErr := webCtx.checkPrincipalAllowed(principal, ep); errCheck != nil {
-			resp.statusObj = core.IfThenElse(technicalErr, hstatus.InternalServerError, hstatus.Unauthorized)
+		if errCheck := webCtx.checkPrincipalAllowed(principal, ep); errCheck != nil {
+			resp.statusObj = core.IfThenElse(errCheck.IsTechnical(), hstatus.InternalServerError, hstatus.Unauthorized)
 			resp.Message = errCheck.Error()
 
 			goto End
@@ -253,16 +253,16 @@ func (thisReqCtx *httpRequestContext) write(resp *response, w http.ResponseWrite
 }
 
 // parsing the request's body to return the business object - or list of BOs - expected as input
-func retrieveInputData(request *http.Request, webContext *webContextImpl, ep iEndpoint) (any, error) {
+func retrieveInputData(request *http.Request, webContext *webContextImpl, ep iEndpoint) (any, Error) {
 	// Handling unreadable body
 	inputBodyBytes, readErr := io.ReadAll(request.Body)
 	if readErr != nil {
-		return nil, ErrorC(readErr, "Could not read request body!")
+		return nil, TechErrorC(readErr, "Could not read request body!")
 	}
 
 	// Handling empty body
 	if len(inputBodyBytes) == 0 {
-		return nil, Error("Request body is empty")
+		return nil, FuncError("Request body is empty")
 	}
 
 	// keeping track of the raw body
@@ -272,7 +272,7 @@ func retrieveInputData(request *http.Request, webContext *webContextImpl, ep iEn
 		// Handling array of bObj input: []*package.BObj, resolving each element's own relationships too
 		bObjSlice, jsonErr := unmarshalBObjSlice(inputBodyBytes, ep.getInputOrParamsModel())
 		if jsonErr != nil {
-			return nil, ErrorC(jsonErr, "Could not unmarshall the JSON object array!")
+			return nil, TechErrorC(jsonErr, "Could not unmarshall the JSON object array!")
 		}
 
 		return bObjSlice, nil
@@ -282,7 +282,7 @@ func retrieveInputData(request *http.Request, webContext *webContextImpl, ep iEn
 		bObj := ep.getInputOrParamsModel().NewObject()
 
 		if jsonErr := unmarshalBObj(inputBodyBytes, bObj); jsonErr != nil {
-			return nil, ErrorC(jsonErr, "Could not unmarshall the JSON object!")
+			return nil, NewErrorC(jsonErr, "Could not unmarshall the JSON object!")
 		}
 
 		return bObj, nil
@@ -290,7 +290,7 @@ func retrieveInputData(request *http.Request, webContext *webContextImpl, ep iEn
 }
 
 // parsing the request's URL to build the expected SearchParamValues object
-func retrieveURLParams(request *http.Request, _ *webContextImpl, ep iEndpoint) (any, error) {
+func retrieveURLParams(request *http.Request, _ *webContextImpl, ep iEndpoint) (any, Error) {
 	// new SearchParamValues object
 	urlParams := ep.getInputOrParamsModel().NewObject().(ISearchParamValues)
 

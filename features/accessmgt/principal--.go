@@ -4,6 +4,7 @@ import (
 	"github.com/aldesgroup/goald"
 	"github.com/aldesgroup/goald/_include/accessmgt/model"
 	"github.com/aldesgroup/goald/features/auth"
+	"github.com/aldesgroup/goald/features/utils"
 )
 
 type Principal struct {
@@ -13,6 +14,9 @@ type Principal struct {
 	Realm           auth.Realm              `json:"realm,omitempty"           io:"i*" desc:"the realm to which this %s belongs"`
 	UniqueAuthID    string                  `json:"uniqueAuthId,omitempty"    io:"i*" desc:"the unique identifier ('oid' claim) of this %s in its external identity provider, if any"`
 	MemberOf        []goald.IPrincipalGroup `json:"memberOf,omitempty"        io:"in" desc:"the list of principal groups the %s is a member of"`
+
+	// technical properties
+	allPermissions map[utils.ModelName]goald.IPermission
 }
 
 func init() {

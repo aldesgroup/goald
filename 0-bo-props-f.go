@@ -99,15 +99,15 @@ func (sf *StringField) SetSize(size int, atLeast ...int) *field {
 // CheckStringSize checks that the given string value's length (in characters) is between
 // atLeast and size (inclusive). size <= 0 means there's no maximum length constraint, and
 // atLeast <= 0 means there's no minimum length constraint.
-func CheckStringSize[T ~string](value T, size int, atLeast int) error {
+func CheckStringSize[T ~string](value T, size int, atLeast int) Error {
 	length := utf8.RuneCountInString(string(value))
 
 	if size > 0 && length > size {
-		return Error("Value '%s' is too long (%d character(s), max %d)", value, length, size)
+		return FuncError("Value '%s' is too long (%d character(s), max %d)", value, length, size)
 	}
 
 	if atLeast > 0 && length < atLeast {
-		return Error("Value '%s' is too short (%d character(s), min %d)", value, length, atLeast)
+		return FuncError("Value '%s' is too short (%d character(s), min %d)", value, length, atLeast)
 	}
 
 	return nil
@@ -162,13 +162,13 @@ func (f *BigIntField) Max(max int64) *BigIntField {
 
 // CheckIntRange checks that value is within [min, max], considering only the bounds that are
 // actually set (minSet / maxSet).
-func CheckIntRange(value int64, min int64, minSet bool, max int64, maxSet bool) error {
+func CheckIntRange(value int64, min int64, minSet bool, max int64, maxSet bool) Error {
 	if minSet && value < min {
-		return Error("Value %d is below the minimum of %d", value, min)
+		return FuncError("Value %d is below the minimum of %d", value, min)
 	}
 
 	if maxSet && value > max {
-		return Error("Value %d is above the maximum of %d", value, max)
+		return FuncError("Value %d is above the maximum of %d", value, max)
 	}
 
 	return nil
@@ -202,7 +202,7 @@ func (f *floatField) GetDecimals() int {
 // long decimal tail (e.g. 8772.652 as float32 becomes 8772.65234375 as float64): passing the correct
 // bitSize tells strconv to compute the shortest decimal string that round-trips at that precision,
 // rather than at float64's much higher precision.
-func CheckFloatFormat(value float64, totalDigits int, decimals int, bitSize int) error {
+func CheckFloatFormat(value float64, totalDigits int, decimals int, bitSize int) Error {
 	if totalDigits <= 0 {
 		return nil
 	}
@@ -213,11 +213,11 @@ func CheckFloatFormat(value float64, totalDigits int, decimals int, bitSize int)
 	intPart, decPart, hasDecimals := strings.Cut(formatted, ".")
 
 	if hasDecimals && len(decPart) > decimals {
-		return Error("Value %v has more than %d decimal(s)", value, decimals)
+		return FuncError("Value %v has more than %d decimal(s)", value, decimals)
 	}
 
 	if maxIntDigits := totalDigits - decimals; intPart != "0" && len(intPart) > maxIntDigits {
-		return Error("Value %v has more than %d integer digit(s)", value, maxIntDigits)
+		return FuncError("Value %v has more than %d integer digit(s)", value, maxIntDigits)
 	}
 
 	return nil
@@ -261,13 +261,13 @@ func (f *DoubleField) Max(max float64) *DoubleField {
 
 // CheckFloatRange checks that value is within [min, max], considering only the bounds that are
 // actually set (minSet / maxSet).
-func CheckFloatRange(value float64, min float64, minSet bool, max float64, maxSet bool) error {
+func CheckFloatRange(value float64, min float64, minSet bool, max float64, maxSet bool) Error {
 	if minSet && value < min {
-		return Error("Value %v is below the minimum of %v", value, min)
+		return FuncError("Value %v is below the minimum of %v", value, min)
 	}
 
 	if maxSet && value > max {
-		return Error("Value %v is above the maximum of %v", value, max)
+		return FuncError("Value %v is above the maximum of %v", value, max)
 	}
 
 	return nil

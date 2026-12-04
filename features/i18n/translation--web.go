@@ -12,7 +12,7 @@ import (
 var GenericEPs = g.NewEndpointGroup("General", "Generic endpoints for common behaviors")
 
 func init() {
-	g.GetManyWithParams(listTranslations, nil).
+	g.GetManyWithParams(listTranslations, g.WithOnlyFieldsOf[*Translation]()).
 		InGroup(GenericEPs).
 		TargetWith(model.Translation().Lang()).
 		Label("List translations").

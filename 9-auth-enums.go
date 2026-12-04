@@ -120,7 +120,7 @@ func (thisProperty PrincipalStatus) Values() map[int]string {
 type PrincipalLevel int
 
 const (
-	PrincipalLevelNORMAL PrincipalLevel = 0
+	PrincipalLevelNORMAL PrincipalLevel = 1
 	PrincipalLevelSUPER  PrincipalLevel = 5
 	PrincipalLevelADMIN  PrincipalLevel = 9
 )
