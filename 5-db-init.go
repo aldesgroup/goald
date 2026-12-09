@@ -1,7 +1,6 @@
 package goald
 
 import (
-	"database/sql"
 	"fmt"
 
 	core "github.com/aldesgroup/corego"
@@ -12,11 +11,11 @@ func (thisServer *server) initDbServer(dbConfig *dbconn.DbServerConfig) {
 	// getting the DB adapter for this DB type
 	adapter := getDbAdapter(dbConfig.Type)
 
-	// building the connection string
-	connStr := adapter.ConnectionString(dbConfig, dbConfig.Admin.User, dbConfig.Admin.Pass)
+	// the credential provider for this server, if any
+	credentialProvider := getDbCredentialProvider(dbConfig)
 
 	// opening the DB connection
-	db, err := sql.Open(adapter.DriverName(), connStr)
+	db, err := adapter.Open(dbConfig, dbConfig.Admin.User, getDbPasswordFunc(dbConfig, dbConfig.Admin.User, dbConfig.Admin.Pass))
 	core.PanicMsgIfErr(err, "Error opening DB connection")
 
 	// testing the DB connection - retrying this 10 times with a 1 second delay between each retry
@@ -29,6 +28,27 @@ func (thisServer *server) initDbServer(dbConfig *dbconn.DbServerConfig) {
 		_, err := db.Exec(fmt.Sprintf(sqlStmt, args...))
 		core.PanicMsgIfErr(err, "Error executing SQL statement: '%s'", query)
 		thisServer.Debug("Successfully run: " + query)
+	}
+
+	// the function we'll use to execute the statements provided by the credential provider, which may have to be run in another database
+	execAdminStatements := func(statements []dbconn.AdminStatement) {
+		for _, statement := range statements {
+			func() {
+				target := db
+				if statement.Database != "" && statement.Database != dbConfig.Database {
+					otherDbConfig := *dbConfig
+					otherDbConfig.Database = statement.Database
+					var errOpen error
+					target, errOpen = adapter.Open(&otherDbConfig, dbConfig.Admin.User, getDbPasswordFunc(&otherDbConfig, dbConfig.Admin.User, dbConfig.Admin.Pass))
+					core.PanicMsgIfErr(errOpen, "Error opening DB connection to '%s'", statement.Database)
+					defer target.Close()
+				}
+
+				_, errExec := target.Exec(statement.SQL)
+				core.PanicMsgIfErr(errExec, "Error executing SQL statement: '%s'", statement.SQL)
+				thisServer.Debug("Successfully run: " + statement.SQL)
+			}()
+		}
 	}
 
 	// creating the schemas and users for each schema defined in the config
@@ -47,7 +67,13 @@ func (thisServer *server) initDbServer(dbConfig *dbconn.DbServerConfig) {
 		core.PanicMsgIfErr(err, "Error checking if user '%s' exists", schema.User)
 		if !userExists {
 			// creating the user for the schema
-			execSQL("%s", adapter.CreateUserQuery(schema.User, schema.Pass))
+			if credentialProvider != nil {
+				statements, errStatements := credentialProvider.UserCreationStatements(dbConfig, schema.User)
+				core.PanicMsgIfErr(errStatements, "Error getting the statements creating user '%s'", schema.User)
+				execAdminStatements(statements)
+			} else {
+				execSQL("%s", adapter.CreateUserQuery(schema.User, schema.Pass))
+			}
 
 			// granting privileges to the user on the schema
 			execSQL("%s", adapter.GrantUsageCreateOnSchemaQuery(schema.Name, schema.User))
@@ -60,5 +86,12 @@ func (thisServer *server) initDbServer(dbConfig *dbconn.DbServerConfig) {
 			// granting privileges to the user on the other schema
 			execSQL("%s", adapter.GrantUsageOnSchemaQuery(schema.Name, otherUser))
 		}
+	}
+
+	// the final touch, if the credential provider has one
+	if credentialProvider != nil {
+		statements, errStatements := credentialProvider.FinalizationStatements(dbConfig)
+		core.PanicMsgIfErr(errStatements, "Error getting the statements finalizing the DB server's initialisation")
+		execAdminStatements(statements)
 	}
 }

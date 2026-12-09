@@ -33,12 +33,13 @@ var allDbTypes = []dbconn.DatabaseType{
 // Helps adapt to several types of SQL databases
 type iDBAdapter interface {
 	// DB server-related methods
-	DatabaseType() dbconn.DatabaseType                                                            // the type of DB this adapter is for - should match what's configured in aldev config
-	DriverName() string                                                                           // the name of the driver to use for this DB type
-	ConnectionString(dbConfig *dbconn.DbServerConfig, user dbconn.DbUserName, pass string) string // building the connection string for a given DB config and user/pass
-	SupportsReturningID() bool                                                                    // tells whether INSERT statements can use a 'RETURNING' clause to get the new row's ID
-	QueryPlaceholder() string                                                                     // the placeholder syntax to use in queries for this DB type, e.g. "$" for Postgres, "?" for MySQL, etc.
-	QueryPlaceholderIndexed() bool                                                                // tells whether the query placeholders are indexed, e.g. "$1", "$2", etc. for Postgres, or just "?" for MySQL
+	DatabaseType() dbconn.DatabaseType                                                                           // the type of DB this adapter is for - should match what's configured in aldev config
+	DriverName() string                                                                                          // the name of the driver to use for this DB type
+	ConnectionString(dbConfig *dbconn.DbServerConfig, user dbconn.DbUserName, pass string) string                // building the connection string for a given DB config and user/pass
+	Open(dbConfig *dbconn.DbServerConfig, user dbconn.DbUserName, password dbconn.PasswordFunc) (*sql.DB, error) // opening a DB handle, asking for the user's password each time a connection is made
+	SupportsReturningID() bool                                                                                   // tells whether INSERT statements can use a 'RETURNING' clause to get the new row's ID
+	QueryPlaceholder() string                                                                                    // the placeholder syntax to use in queries for this DB type, e.g. "$" for Postgres, "?" for MySQL, etc.
+	QueryPlaceholderIndexed() bool                                                                               // tells whether the query placeholders are indexed, e.g. "$1", "$2", etc. for Postgres, or just "?" for MySQL
 
 	// DB server-related queries
 	SchemaExistsQuery() string                                  // checking if a given schema exists in the DB server
@@ -211,11 +212,8 @@ func (thisServer *server) connectDbSchema(dbSchema *dbconn.DbSchemaConfig) {
 	// getting the right adapter for the current DB config
 	adapter := getDbAdapter(dbSchema.DbServer.Type)
 
-	// building the connection string
-	connStr := adapter.ConnectionString(dbSchema.DbServer, dbSchema.User, dbSchema.Pass)
-
 	// opening the DB connection
-	db, err := sql.Open(adapter.DriverName(), connStr)
+	db, err := adapter.Open(dbSchema.DbServer, dbSchema.User, getDbPasswordFunc(dbSchema.DbServer, dbSchema.User, dbSchema.Pass))
 	core.PanicMsgIfErr(err, "Error opening DB schema '%s' from DB '%s'", dbSchema.Name, dbSchema.DbServer.Database)
 
 	// checking the connection to the DB schema

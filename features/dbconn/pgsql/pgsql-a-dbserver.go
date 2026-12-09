@@ -1,12 +1,15 @@
 package pgsql
 
 import (
+	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 
 	"github.com/aldesgroup/goald"
 	"github.com/aldesgroup/goald/features/dbconn"
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
 // ----------------------------------------------------------------------------
@@ -49,6 +52,25 @@ func (thisAdapter *dbAdapterPGSQL) ConnectionString(dbConfig *dbconn.DbServerCon
 		dbConfig.Database,
 		sslMode,
 	)
+}
+
+// Open implements [goald.iDBAdapter].
+func (thisAdapter *dbAdapterPGSQL) Open(dbConfig *dbconn.DbServerConfig, user dbconn.DbUserName, password dbconn.PasswordFunc) (*sql.DB, error) {
+	// the password is not part of the connection string: it's asked for each time a connection is opened
+	pgxConfig, errParse := pgx.ParseConfig(thisAdapter.ConnectionString(dbConfig, user, ""))
+	if errParse != nil {
+		return nil, fmt.Errorf("could not parse the DB connection config: %w", errParse)
+	}
+
+	return stdlib.OpenDB(*pgxConfig, stdlib.OptionBeforeConnect(func(ctx context.Context, connConfig *pgx.ConnConfig) error {
+		pass, errPass := password(ctx)
+		if errPass != nil {
+			return fmt.Errorf("could not get the DB password for user '%s': %w", user, errPass)
+		}
+		connConfig.Password = pass
+
+		return nil
+	})), nil
 }
 
 // ----------------------------------------------------------------------------
