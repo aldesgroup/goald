@@ -87,9 +87,11 @@ func NewServer() ServerContext {
 			server.resolveDbSchema(dbSchema)
 		}
 	}
-	// resolving all the endpoints
-	for _, endpoint := range getSortedEndpointList() {
-		endpoint.resolve()
+	// resolving all the endpoints - but not needed for the first step of code generation (SOURCES)
+	if cgParams.codegen != int(codeGenSOURCES) {
+		for _, endpoint := range getSortedEndpointList() {
+			endpoint.resolve()
+		}
 	}
 
 	// resolving the configured authentication providers, if any (e.g. Microsoft Entra ID)

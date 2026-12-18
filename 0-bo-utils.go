@@ -4,7 +4,6 @@
 package goald
 
 import (
-	"encoding/json"
 	"fmt"
 	"sort"
 
@@ -192,16 +191,4 @@ func DiffBusinessObjectSlices[BOTYPE IBusinessObject](before, after []BOTYPE, us
 	}
 
 	return added, removed
-}
-
-// ------------------------------------------------------------------------------------------------
-// Some printing utils, for debugging purposes mainly
-// ------------------------------------------------------------------------------------------------
-
-func MustJson(bo IBusinessObject) string {
-	bytes, err := json.MarshalIndent(bo, "", "  ")
-	if err != nil {
-		panic(err)
-	}
-	return string(bytes)
 }

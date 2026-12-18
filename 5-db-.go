@@ -195,6 +195,7 @@ func (thisServer *server) resolveDbSchema(dbSchema *dbconn.DbSchemaConfig) {
 	// same for the aliases of this DB schema
 	for _, alias := range dbSchema.Aliases {
 		aliasDB := GetDB(alias)
+		aliasDB.name = dbSchema.Name
 		aliasDB.schema = dbSchema
 		aliasDB.get = db.get
 		aliasDB.is = aliasDB.get
@@ -227,16 +228,7 @@ func (thisServer *server) connectDbSchema(dbSchema *dbconn.DbSchemaConfig) {
 
 	// doing the same for this DB aliases
 	for _, alias := range dbSchema.Aliases {
-		goaldDBAlias := GetDB(alias)
-
-		// resolving this DB alias also, which could not be done earlier
-		goaldDBAlias.get = adapter
-		goaldDBAlias.is = goaldDBAlias.get
-		goaldDBAlias.schema = dbSchema
-
-		// an alias is just another name for the same DB schema
-		goaldDBAlias.name = dbSchema.Name
-		goaldDBAlias.do = db
+		GetDB(alias).do = db
 	}
 
 	// bit of logging

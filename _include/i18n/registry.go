@@ -9,6 +9,8 @@ import (
 
 func init() {
 	g.In("goald").
-		Register(source.ForTranslation("features/i18n", "2026-12-04T10:52:05+01:00")).
-		Register(source.ForTranslationQuery("features/i18n", "2026-12-04T10:52:05+01:00"))
+		Register(source.ForTranslation("features/i18n", "2026-12-18T10:07:00+01:00")).
+		Register(source.ForTranslationQuery("features/i18n", "2026-12-18T10:07:00+01:00")).
+		RegisterEnum(source.ForEnumCountry("features/i18n", "2026-12-17T10:35:12+01:00")).
+		RegisterEnum(source.ForEnumLanguage("features/i18n", "2026-12-14T14:53:35+01:00"))
 }

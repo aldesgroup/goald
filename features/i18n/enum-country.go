@@ -1,4 +1,4 @@
-package utils
+package i18n
 
 import "strings"
 
@@ -14,7 +14,7 @@ const (
 )
 
 var countries = map[int]string{
-	int(CountryUNDEFINED): "- unhandled country -",
+	int(CountryUNDEFINED): "- undefined country -",
 	int(CountryFRANCE):    "France",
 	int(CountryGERMANY):   "Germany",
 	int(CountrySPAIN):     "Spain",

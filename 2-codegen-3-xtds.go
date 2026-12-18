@@ -268,7 +268,7 @@ func (thisServer *server) generateAllObjectXTDs(srcdir, currentPath string, rege
 				if !model.isInterface() && !model.isAbstract() {
 
 					// generating the xtd file, if not existing yet, or too old
-					if regen || !core.FileExists(xtdFilepath) || core.EnsureModTime(xtdFilepath).Before(model.getLastBOMod()) {
+					if regen || !core.FileExists(xtdFilepath) || core.EnsureModTime(xtdFilepath).Before(model.getLastMod()) {
 						(&xtdGenerator{}).generateObjectXtdForModel(model, xtdFilepath)
 						codeChanged = true
 					}

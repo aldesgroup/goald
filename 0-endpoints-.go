@@ -356,6 +356,13 @@ func (thisEndpoint *endpoint[ResourceType]) SetCalledFromNativeApp() *endpoint[R
 	return thisEndpoint
 }
 
+// Indicating that this endpoint can be called from all apps (both web and native)
+func (thisEndpoint *endpoint[ResourceType]) SetCalledFromAllApps() *endpoint[ResourceType] {
+	thisEndpoint.SetCalledFromNativeApp()
+	thisEndpoint.SetCalledFromWebApp()
+	return thisEndpoint
+}
+
 // Avoid too many logs
 func (thisEndpoint *endpoint[ResourceType]) TrimBodyLogging(trimTo int) *endpoint[ResourceType] {
 	thisEndpoint.logBodyFirstCharsNb = trimTo

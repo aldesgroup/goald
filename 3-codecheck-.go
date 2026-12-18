@@ -55,6 +55,9 @@ func (thisServer *server) checkModel(model IBusinessObjectModel) {
 
 			// enum-related checks
 			if enumField, ok := field.(*EnumField); ok {
+				// every enum type used by a model must be registered
+				mustGetEnumSource(enumNameOfField(model, field), enumUsedBy(model, field))
+
 				for _, restrictedValue := range enumField.onlyValues {
 					if fmt.Sprintf("%T", restrictedValue) != enumField.enumName {
 						core.PanicMsg("Cannot use '%v' (%T) as a '%s' value in model '%s'!",

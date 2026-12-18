@@ -61,6 +61,9 @@ type IBusinessObjectModel interface {
 	getNaturalName() string
 	canSelfCreate() bool
 
+	// accessors for common fields
+	Creation() *DateField // the creation timestamp field, common to all business objects
+
 	// utils
 	getPersistedProperties() []IBusinessObjectProperty
 	getRelationshipsWithColumn() []*Relationship
@@ -74,6 +77,7 @@ type IBusinessObjectModel interface {
 
 	// this makes each model aware of its source, and capable of instantiating new business objects of its type
 	IBusinessObjectModelSource
+	getSource() IBusinessObjectModelSource
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -93,6 +97,7 @@ type businessObjectModel struct {
 	persistedProperties              []IBusinessObjectProperty            // all the properties - fields or relationships - persisted on this model
 	uniqueCombinations               map[string][]IBusinessObjectProperty // a combination of properties that must be unique in the DB
 	idField                          *BigIntField                         // accessor to the ID field
+	creationField                    *DateField                           // accessor to the Creation field
 	usedInNativeApp                  bool                                 // true if this model is used in the native app
 	usedInWebApp                     bool                                 // true if this model is used in the web app
 	boType                           *reflection.GoaldType                // the Go type associated with this BO model
@@ -123,6 +128,7 @@ func NewBusinessObjectModel() IBusinessObjectModel {
 	preIDField := AddIntField(model, "BusinessObject", boFieldPreID, false)
 	statusField := AddEnumField(model, "BusinessObject", "Status", false, "goald.BoStatus")
 	creationField := AddDateField(model, "BusinessObject", "Creation", false)
+	model.creationField = creationField
 	createdByIDField := AddBigIntField(model, "BusinessObject", boFieldCreatedByID, false)
 	creatorKindField := AddEnumField(model, "BusinessObject", boFieldCreatorKind, false, "goald.PrincipalKind")
 	AddDateField(model, "BusinessObject", "Modification", false)
@@ -350,6 +356,18 @@ func (boModel *businessObjectModel) getNaturalName() string {
 
 func (boModel *businessObjectModel) canSelfCreate() bool {
 	return boModel.selfCreate
+}
+
+func (boModel *businessObjectModel) getSource() IBusinessObjectModelSource {
+	return boModel.source
+}
+
+// ------------------------------------------------------------------------------------------------
+// Access to common fields
+// ------------------------------------------------------------------------------------------------
+
+func (boModel *businessObjectModel) Creation() *DateField {
+	return boModel.creationField
 }
 
 // ------------------------------------------------------------------------------------------------

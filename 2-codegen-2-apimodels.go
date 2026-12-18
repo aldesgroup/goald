@@ -117,7 +117,7 @@ func (thisServer *server) generateAllObjectModels(srcdir string, regen bool) (co
 			if source.isFromDir(includeDirEntry.Name()) && !source.isInterface() {
 				// do we need to regen the model file?
 				if existingModel := existingModelFiles[name]; regen ||
-					existingModel == nil || existingModel.modTime.Before(source.getLastBOMod()) {
+					existingModel == nil || existingModel.modTime.Before(source.getLastMod()) {
 					// generating the missing or outdated model
 					thisServer.generateOneModel(modelDir, source)
 

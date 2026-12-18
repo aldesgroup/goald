@@ -79,11 +79,11 @@ func (thisServer *server) generateOpenAPIDoc(srcdirs []string, docpath string, r
 func (thisServer *server) isWebModelsChanged(docModified time.Time) bool {
 	// going over all the endpoints
 	for _, ep := range restRegistry.endpoints {
-		if ep.getResourceModel().getLastBOMod().After(docModified) {
+		if ep.getResourceModel().getLastMod().After(docModified) {
 			thisServer.Info(fmt.Sprintf("Output model '%s' for endpoint '%s %s' has changed!", ep.getResourceModel().GetName(), ep.getMethod(), ep.getLabel()))
 			return true
 		}
-		if inputModel := ep.getInputOrParamsModel(); inputModel != nil && inputModel.getLastBOMod().After(docModified) {
+		if inputModel := ep.getInputOrParamsModel(); inputModel != nil && inputModel.getLastMod().After(docModified) {
 			thisServer.Info(fmt.Sprintf("Input model '%s' for endpoint '%s %s' has changed!", inputModel.GetName(), ep.getMethod(), ep.getLabel()))
 			return true
 		}

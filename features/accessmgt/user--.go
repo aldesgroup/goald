@@ -33,5 +33,5 @@ func init() {
 	// a User can be a creator of her/himself
 	model.User().SetSelfCreate()
 
-	g.SetAutoCRUD[*User](g.InGroup(groupAUTH)).SetAdminOnly().SetCalledFromWebApp()
+	g.SetAutoCRUDS(g.InGroup(groupAUTH), queryAuthUser).SetAdminOnly().SetCalledFromWebApp()
 }

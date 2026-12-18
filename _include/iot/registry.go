@@ -9,9 +9,11 @@ import (
 
 func init() {
 	g.In("goald").
-		Register(source.ForDevice("features/iot", "2026-12-04T10:52:05+01:00")).
-		Register(source.ForDeviceBootstrap("features/iot", "2026-12-04T10:52:05+01:00")).
-		Register(source.ForDeviceBootstrapPayload("features/iot", "2026-12-04T10:52:05+01:00")).
-		Register(source.ForDeviceBootstrapRequest("features/iot", "2026-12-04T10:52:05+01:00")).
-		Register(source.ForDeviceLinkRequest("features/iot", "2026-12-04T10:52:06+01:00"))
+		Register(source.ForDevice("features/iot", "2026-12-18T10:07:00+01:00")).
+		Register(source.ForDeviceBootstrap("features/iot", "2026-12-18T10:07:01+01:00")).
+		Register(source.ForDeviceBootstrapPayload("features/iot", "2026-12-18T10:07:01+01:00")).
+		Register(source.ForDeviceBootstrapRequest("features/iot", "2026-12-18T10:07:01+01:00")).
+		Register(source.ForDeviceLinkRequest("features/iot", "2026-12-18T10:07:01+01:00")).
+		RegisterEnum(source.ForEnumBootstrapStatus("features/iot", "2026-06-02T08:54:37+02:00")).
+		RegisterEnum(source.ForEnumDeviceStatus("features/iot", "2026-06-02T08:54:37+02:00"))
 }

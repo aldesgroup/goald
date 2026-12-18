@@ -9,7 +9,6 @@ import (
 	"time"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/utils"
 )
 
 type codeGenLevel int
@@ -34,7 +33,7 @@ func (thisServer *server) runCodeGen(cgp *codegenParams) {
 		thisServer.generateDatabasesList(cgp.srcdir)
 
 		// generating the BO sources and the packages that register them, and make the corresponding business objects "importable"
-		codeChanged := thisServer.generateAllSources(cgp.srcdir, ".", false, cgp.regen, map[packageName]map[utils.ModelName]*baseBusinessObjectModelSource{})
+		codeChanged := thisServer.generateAllSources(cgp.srcdir, ".", false, cgp.regen, sourcesInCode{})
 
 		// saving the dirty state
 		core.WriteToFile(fmt.Sprintf("%t", codeChanged), cgp.bindir, dirtyFILENAME)

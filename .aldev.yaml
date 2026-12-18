@@ -9,7 +9,7 @@ codeswaps:
           - replace: "// replace github.com/aldesgroup/corego => ../../open/corego"
             with: "replace github.com/aldesgroup/corego => ../../open/corego"
             eofcom: true
-# no web app
+# the web part of goald
 web:
   build:
     srcdir: ../goaldr/lib

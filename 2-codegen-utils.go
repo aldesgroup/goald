@@ -253,13 +253,26 @@ func buildFloatRangeChecks(field IField) string {
 // building the check ensuring that an enum field's value is a legit one, i.e. listed in the map
 // returned by its IEnum's Values() method (e.g. OrderStatus.Values()); this catches values that
 // were set from some arbitrary, unlisted integer (e.g. via SetValueAsString bypassing its own
-// guard, or a raw cast); returns "" if this field isn't an enum field
+// guard, or a raw cast); when the model restricts the field to a reduced list of values (see
+// EnumField.Only), only those are considered legit, and they're listed in the check itself, as
+// integers, so that no import is needed; returns "" if this field isn't an enum field
 func buildEnumValueChecks(field IField) string {
 	if field.getPropertyType() != propertyTypeENUM {
 		return ""
 	}
 
 	fieldName := field.GetName()
+
+	if enumField, ok := field.(*EnumField); ok && len(enumField.onlyValues) > 0 {
+		legitValues := make([]string, 0, len(enumField.onlyValues))
+		for _, restrictedValue := range enumField.onlyValues {
+			legitValues = append(legitValues, fmt.Sprintf("%d: %q", restrictedValue.Val(), restrictedValue.String()))
+		}
+
+		return fmt.Sprintf(
+			"\tif _, isLegitValue := (map[int]string{%[3]s})[bo.%[1]s.Val()]; !isLegitValue {\n\t\treturn goald.FuncError(\"Invalid value '%%d' for '%[2]s.%[1]s'\", bo.%[1]s.Val())\n\t}",
+			fieldName, field.ownerModel().GetName(), strings.Join(legitValues, ", "))
+	}
 
 	return fmt.Sprintf(
 		"\tif _, isLegitValue := bo.%[1]s.Values()[bo.%[1]s.Val()]; !isLegitValue {\n\t\treturn goald.FuncError(\"Invalid value '%%d' for '%[2]s.%[1]s'\", bo.%[1]s.Val())\n\t}",

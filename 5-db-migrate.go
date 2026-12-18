@@ -87,7 +87,7 @@ func (thisServer *server) migrateDBs() {
 	}
 
 	// iterating over all the configured DBs, to create the missing features for each of them individually
-	allDBs := core.GetSortedValues(dbRegistry.databases)
+	allDBs := thisServer.getAllConnectedDBs()
 	tablesInAnyDB := map[dbconn.DbSchemaName][]string{}
 	columnsInAnyDB := map[dbconn.DbSchemaName]map[string]map[string]*tableColumnInfo{}
 	for _, db := range allDBs {
@@ -135,6 +135,17 @@ func (thisServer *server) migrateDBs() {
 	thisServer.grantSchemaAccesses(allDBs)
 
 	thisServer.Info(fmt.Sprintf("done migrating the %d configured database(s) in %s", len(allDBs), time.Since(start)))
+}
+
+// getAllConnectedDBs returns all the DBs that have an active connection (i.e., their 'do' field is not nil)
+func (thisServer *server) getAllConnectedDBs() []*DB {
+	allDBs := map[dbconn.DbSchemaName]*DB{}
+	for _, db := range dbRegistry.databases {
+		if db.do != nil {
+			allDBs[db.schema.Name] = db
+		}
+	}
+	return core.GetSortedValues(allDBs)
 }
 
 // grantSchemaAccesses grants, on all the tables currently in each DB, the rights to the schema's own user

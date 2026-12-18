@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"regexp"
+	"slices"
 	"strings"
 
 	core "github.com/aldesgroup/corego"
@@ -39,46 +41,79 @@ func (thisServer *server) generateAllExternalModels(destdir string, regen bool, 
 	}
 
 	// the enum files to generate
-	enums := map[string]IEnum{}
+	generatedEnums := map[string]IEnumSource{}
+
+	// the names of the models handled here, i.e. those not provided by a vendored TS library
+	generatedModels := map[string]IBusinessObjectModel{}
 
 	// scanning for BOs involved in endpoints used from the web app
 	for _, ep := range restRegistry.endpoints {
 		if (isWebapp && ep.isCalledFromWebApp()) || (!isWebapp && ep.isCalledFromNativeApp()) {
 
 			// generating the model for the endpoint resource
-			thisServer.generateExternalModel(destdir, ep, ep.getResourceModel(), enums, regen, isWebapp)
+			thisServer.generateExternalModel(destdir, ep.getResourceModel(), generatedEnums, generatedModels, regen, isWebapp)
+			thisServer.generateExternalModels(destdir, ep.getResourceModel(), generatedEnums, generatedModels, regen, isWebapp)
 
 			// if the endpoint admits a BO as an input (body or URL params), then we also need the model in the webapp
 			if ep.getInputOrParamsModel() != nil {
-				thisServer.generateExternalModel(destdir, ep, ep.getInputOrParamsModel(), enums, regen, isWebapp)
+				thisServer.generateExternalModel(destdir, ep.getInputOrParamsModel(), generatedEnums, generatedModels, regen, isWebapp)
+				thisServer.generateExternalModels(destdir, ep.getInputOrParamsModel(), generatedEnums, generatedModels, regen, isWebapp)
 			}
 
-			// now dealing with all the BO models returned by the endpoint, as the loading config may require them
-			for _, model := range extractModels(ep.getLoadingConfig()) {
-				thisServer.generateExternalModel(destdir, ep, model, enums, regen, isWebapp)
+			// now we go deeper down the layers if so required by the loading config
+			for _, model := range getLoadedModels(ep.getLoadingConfig()) {
+				thisServer.generateExternalModel(destdir, model, generatedEnums, generatedModels, regen, isWebapp)
 			}
 		}
 	}
 
 	// enum files generation
-	for enumType, enum := range enums {
-		// TODO run in go routines
-		generateWebAppEnum(destdir, enumType, enum)
+	for enumType, enumSource := range generatedEnums {
+		thisServer.generateWebAppEnum(destdir, enumType, enumSource, regen)
 	}
+
+	// the file exposing all of what's been handled here
+	thisServer.generateModelsBarrel(destdir, core.GetSortedKeys(generatedModels), core.GetSortedKeys(generatedEnums))
+}
+
+// the name of the TS type of the data of a model; it can't be the model's name, as this is also the name of the
+// relationships pointing to it - e.g. "User" in a model pointing to the user model - and a file declares both
+func tsDataTypeName(boModel IBusinessObjectModel) string {
+	return string(boModel.GetName()) + "AsType"
+}
+
+// where the generated TS files go
+func tsModelsDir(destdir string) string {
+	// if the destination directory is outside the current project, we take it as is
+	if strings.HasPrefix(destdir, "..") {
+		return path.Join(destdir, modelsDIRNAME)
+	}
+
+	return path.Join(destdir, modelsDIRPATH)
+}
+
+// the URL of the endpoints dealing with a model's resources; the base path of an endpoint is the lower-cased name
+// of its resource model, which is more reliable than looking for an endpoint using the model in some way
+func tsModelURL(boModel IBusinessObjectModel) string {
+	return apiPath + "/" + strings.ToLower(string(boModel.GetName()))
 }
 
 type codeContext struct {
-	enums      map[string]IEnum
-	bObjType   reflection.GoaldType
-	boInstance reflection.GoaldValue
+	enumLibs    map[string]string      // for the enums provided by a TS library: the name of this library
+	enumSources map[string]IEnumSource // all the enums used by the business object, whoever provides them
+	bObjType    reflection.GoaldType
 }
 
 func (ctx *codeContext) getEnumType(field IField) string {
 	return ctx.bObjType.FieldByName(field.GetName()).Type().Name()
 }
 
-func (thisServer *server) generateExternalModel(destdir string, ep iEndpoint, boModel IBusinessObjectModel,
-	enums map[string]IEnum, regen bool, isWebapp bool) {
+func (ctx *codeContext) getFirstEnumValue(enumType string) string {
+	return core.GetFirstMapValue(ctx.enumSources[enumType].NewEnumValue().Values())
+}
+
+func (thisServer *server) generateExternalModel(destdir string, boModel IBusinessObjectModel, generatedEnums map[string]IEnumSource,
+	generatedModels map[string]IBusinessObjectModel, regen bool, isWebapp bool) {
 
 	// already done this?
 	if handledModels[boModel] {
@@ -88,46 +123,78 @@ func (thisServer *server) generateExternalModel(destdir string, ep iEndpoint, bo
 	// but we're doing this now
 	handledModels[boModel] = true
 
+	// the file we're dealing with
+	modelName := core.PascalToCamel(string(boModel.GetName()))
+	filepath := path.Join(tsModelsDir(destdir), modelName+".ts")
+
+	// is this model provided by a TS library already vendored here? If so, it must be used from there, not generated again
+	if lib := tsLibProviding(boModel.getModule(), isWebapp); lib != "" {
+		if core.FileExists(filepath) {
+			thisServer.Warn(fmt.Sprintf("File %s duplicates the model %s provided by %s: it can be deleted", filepath, boModel.GetName(), lib))
+		}
+		return
+	}
+
+	// this one is ours
+	generatedModels[modelName] = boModel
+
 	// the business object we're dealing with
 	boFields := core.GetSortedValues(boModel.getFields())
 
-	// the file we're dealing with
-	modelName := core.PascalToCamel(string(boModel.GetName()))
-	filename := modelName + ".ts"
-	var filepath string
-	// if the destination directory is outside the current project, we take it as is
-	if strings.HasPrefix(destdir, "..") {
-		filepath = path.Join(destdir, modelsDIRNAME, filename)
-	} else {
-		filepath = path.Join(destdir, modelsDIRPATH, filename)
-	}
-
 	// gathering needed info into a context
 	codeCtx := &codeContext{
-		enums:      enums,
-		bObjType:   reflection.TypeOf(boModel.NewObject(), true),
-		boInstance: reflection.ValueOf(boModel.NewObject()),
+		enumLibs:    map[string]string{},
+		enumSources: map[string]IEnumSource{},
+		bObjType:    reflection.TypeOf(boModel.NewObject(), true),
 	}
 
-	// gathering the needed enums
+	// gathering the needed enums, except those provided by a TS library, which is the case for the ones registered
+	// by another module than ours - if this module has a TS library; the enums must all be registered
 	for _, field := range boFields {
 		if field.getPropertyType() == propertyTypeENUM {
-			enums[codeCtx.getEnumType(field)] = codeCtx.boInstance.GetFieldValue(field.GetName()).(IEnum)
+			enumType := codeCtx.getEnumType(field)
+			enumSource := mustGetEnumSource(enumType, enumUsedBy(boModel, field))
+			codeCtx.enumSources[enumType] = enumSource
+			if lib := tsLibProviding(enumSource.getModule(), isWebapp); lib != "" {
+				codeCtx.enumLibs[enumType] = lib
+			} else {
+				generatedEnums[enumType] = enumSource
+			}
 		}
 	}
 
 	// do we need to (re)generate the file?
-	if !regen && core.FileExists(filepath) && core.EnsureModTime(filepath).After(boModel.getLastBOMod()) {
+	if !regen && core.FileExists(filepath) && core.EnsureModTime(filepath).After(boModel.getLastMod()) {
 		return // the file already exists and is older than our changes in the BO Model file
 	}
 
 	// getting the file content - which might be empty if the file does not exist yet
-	code := thisServer.parseCode(filepath).initFixedBlocks(modelName, ep.getOperationPath(true), isWebapp)
+	code := thisServer.parseCode(filepath).initFixedBlocks(modelName, tsModelURL(boModel), isWebapp)
 
 	// browsing the entity's properties to fill the get / set cases in the 2 switch
 	for _, field := range boFields {
 		code.addFieldIfNeeded(codeCtx, modelName, field)
 	}
+
+	// adding the relationships that are loaded by the endpoints; only the ones with a unique target - that is,
+	// monomorphic ones, or polymorphic ones with a single implementation here - are handled for now
+	for _, relName := range core.GetSortedKeys(boModel.getRelationships()) {
+		rel := boModel.getRelationship(relName)
+		targetNames := rel.getTargetModelNames()
+		switch {
+		case len(targetNames) != 1:
+			thisServer.Warn(fmt.Sprintf("Not generating relationship %s.%s, as it has %d targets %v instead of 1",
+				boModel.GetName(), relName, len(targetNames), targetNames))
+		case targetNames[0] == boModel.GetName():
+			thisServer.Warn(fmt.Sprintf("Not generating relationship %s.%s, as it points to its own model", boModel.GetName(), relName))
+		default:
+			target := modelFor(targetNames[0], true)
+			code.addRelationshipIfNeeded(modelName, rel, target, tsLibProviding(target.getModule(), isWebapp))
+		}
+	}
+
+	// the type of the data of this model, as the backend returns it
+	code.addModelTypeIfNeeded(modelName, tsDataTypeName(boModel))
 
 	// "unpacking" the code blocks to code lines
 	codeLines := []string{}
@@ -147,19 +214,30 @@ func (thisServer *server) generateExternalModel(destdir string, ep iEndpoint, bo
 	thisServer.Info(fmt.Sprintf("(Re-)generated file %s", filepath))
 }
 
+// deals with the models targeted by the relationships of a given business object model
+func (thisServer *server) generateExternalModels(destdir string, boModel IBusinessObjectModel, generatedEnums map[string]IEnumSource,
+	generatedModels map[string]IBusinessObjectModel, regen bool, isWebapp bool) {
+
+	for _, relationship := range core.GetSortedValues(boModel.getRelationships()) {
+		for _, targetModel := range relationship.getTargetModels() {
+			thisServer.generateExternalModel(destdir, targetModel, generatedEnums, generatedModels, regen, isWebapp)
+		}
+	}
+}
+
 // ------------------------------------------------------------------------------------------------
 // code editing
 // ------------------------------------------------------------------------------------------------
 
 // initiating the code, with its structure, i.e. with its required imports, and the fixed variables / functions
-func (thisCode *codeFile) initFixedBlocks(modelName string, endpointPath string, isWebapp bool) *codeFile {
+func (thisCode *codeFile) initFixedBlocks(modelName string, modelURL string, isWebapp bool) *codeFile {
 	if len(thisCode.blocks) == 0 {
 		if isWebapp {
 			thisCode.addNewBlock("import { newField, newModel } from '~/vendor/goaldr';", true, "", false)
 		} else {
 			thisCode.addNewBlock("import { newField, newModel } from '~/vendor/goaldn';", true, "", false)
 		}
-		thisCode.addNewBlock("export const "+modelName+" = "+newModelNAME+"('"+endpointPath+"', {", true, modelName, true).appendLine("});", true)
+		thisCode.addNewBlock("export const "+modelName+" = "+newModelNAME+"('"+modelURL+"', {", true, modelName, true).appendLine("});", true)
 	}
 
 	return thisCode
@@ -182,9 +260,11 @@ func (thisCode *codeFile) addFieldIfNeeded(codeCtx *codeContext, modelName strin
 				// flagging this enum type for code generation
 				enumType = codeCtx.getEnumType(field)
 
-				// importing the enum if needed
+				// importing the enum if needed, from the TS library providing it, or from the file we generate for it
 				enumVar = "_" + core.PascalToCamel(enumType)
-				if thisCode.blocksMap[enumVar] == nil {
+				if enumLib := codeCtx.enumLibs[enumType]; enumLib != "" {
+					thisCode.addEnumImportFromLib(enumVar, enumLib)
+				} else if thisCode.blocksMap[enumVar] == nil {
 					// panic(fmt.Sprintf("Missing import for '%s'; should add it after block %d", enumType, thisCode.findLastImportPosition()))
 					thisCode.addEnumImport(enumVar)
 				}
@@ -193,7 +273,12 @@ func (thisCode *codeFile) addFieldIfNeeded(codeCtx *codeContext, modelName strin
 				fieldAtomType = fmt.Sprintf("<%s.%s>", enumVar, enumType)
 
 				// proposing an init value
-				initVal = fmt.Sprintf("%s.%s", enumVar, makeEnumName(core.GetFirstMapValue(codeCtx.enums[enumType].Values())))
+				initVal = fmt.Sprintf("%s.%s", enumVar, makeEnumName(codeCtx.getFirstEnumValue(enumType)))
+
+			// --- strings ------------------------------------------------------------------
+			case propertyTypeSTRING:
+				// proposing an init value
+				initVal = "''"
 
 			// --- numbers -----------------------------------------------------------------
 			case propertyTypeINT, propertyTypeBIGINT, propertyTypeREAL, propertyTypeDOUBLE:
@@ -217,18 +302,14 @@ func (thisCode *codeFile) addFieldIfNeeded(codeCtx *codeContext, modelName strin
 			}
 
 			// adding the field name to the model block if needed
-			// (the model block's ID is the model's name; fields can be listed in shorthand - "Name," - or not - "Name: ...")
-			if !thisCode.blockHasLineStartingWith(modelName, field.GetName()+",") &&
-				!thisCode.blockHasLineStartingWith(modelName, field.GetName()+":") {
-				thisCode.insertLineIntoBlockBeforePrefix(modelName, fmt.Sprintf("    %s,", field.GetName()), "}")
-			}
+			thisCode.addMemberToModelBlock(modelName, field.GetName())
 
 			// adding the field if needed
 			missingField := thisCode.blocksMap[field.GetName()] == nil
 			if missingField {
 				fieldDecl := fmt.Sprintf("const %s = "+newFieldNAME+"%s('%s', {", field.GetName(), fieldAtomType, field.GetName())
-				newBlock := thisCode.addNewBlockBeforeEndPosition(fieldDecl, true, field.GetName(), true, 1)
-				newBlock.appendLine(fmt.Sprintf("    initialValue: %s?,", initVal), true)
+				newBlock := thisCode.addNewBlockBeforeBlock(fieldDecl, true, field.GetName(), true, modelName)
+				newBlock.appendLine(fmt.Sprintf("    initialValue: %s, // TODO check this proposed initial value", initVal), true)
 				newBlock.appendLine("});", true)
 			}
 
@@ -298,9 +379,189 @@ func (thisCode *codeFile) addFieldIfNeeded(codeCtx *codeContext, modelName strin
 	}
 }
 
+// adding a field or relationship name to the model block if needed
+// (the model block's ID is the model's name; members can be listed in shorthand - "Name," - or not - "Name: ...")
+func (thisCode *codeFile) addMemberToModelBlock(modelName string, memberName string) {
+	if !thisCode.blockHasLineStartingWith(modelName, memberName+",") &&
+		!thisCode.blockHasLineStartingWith(modelName, memberName+":") {
+		thisCode.insertLineIntoBlockBeforePrefix(modelName, fmt.Sprintf("    %s,", memberName), "}")
+	}
+}
+
+// handling a relationship, adding it if not in the code already, along with the import of its target model,
+// that comes from the given TS library if it's not empty, or from a file next to this one otherwise
+func (thisCode *codeFile) addRelationshipIfNeeded(modelName string, rel *Relationship, target IBusinessObjectModel, targetLib string) {
+	relName := rel.GetName()
+	targetVar := core.PascalToCamel(string(target.GetName()))
+	targetType := tsDataTypeName(target)
+
+	thisCode.ensureNamedImport("newRelationship", "newModel")
+	thisCode.ensureNamedImport("type Relationship", "newModel")
+	from := "./" + targetVar
+	if targetLib != "" {
+		from = "~/vendor/" + targetLib
+	}
+	if !thisCode.importedNames()[targetVar] {
+		thisCode.addNewBlockAtPosition(fmt.Sprintf("import { %s } from '%s';", targetVar, from), true, "", false, thisCode.findLastImportPosition())
+	}
+	// the relationship is explicitly typed with the data type of its target, wrapped in an object so that
+	// TypeScript resolves it lazily, not with the target model: models can refer to each other, which
+	// TypeScript cannot infer
+	if !thisCode.importedNames()[targetType] {
+		thisCode.addNewBlockAtPosition(fmt.Sprintf("import type { %s } from '%s';", targetType, from), true, "", false, thisCode.findLastImportPosition())
+	}
+
+	thisCode.addMemberToModelBlock(modelName, relName)
+
+	// adding the relationship if needed
+	declaration := fmt.Sprintf("const %s: Relationship<{ data: %s }, %t> = newRelationship('%s', {", relName, targetType, rel.IsMultiple(), relName)
+	if block := thisCode.blocksMap[relName]; block == nil {
+		newBlock := thisCode.addNewBlockBeforeBlock(declaration, true, relName, true, modelName)
+		newBlock.appendLine("});", true)
+	} else {
+		// a declaration written by a previous generation is brought up to date: without type arguments, it is
+		// replaced as a whole; with another annotation, only the annotation is replaced, so that the formatting of
+		// the rest - e.g. the call spread over several lines by a code formatter - is kept
+		for _, line := range block.lines {
+			if line == nil || !strings.HasPrefix(line.rawline, "const "+relName) {
+				continue
+			}
+			if strings.Contains(line.rawline, "newRelationship<") {
+				line.rawline = declaration
+			} else if head, rest, found := strings.Cut(line.rawline, "="); found {
+				line.rawline = fmt.Sprintf("const %s: Relationship<{ data: %s }, %t> =%s", relName, targetType, rel.IsMultiple(), rest)
+				_ = head
+			}
+			line.content = strings.TrimSpace(line.rawline)
+			break
+		}
+	}
+
+	thisCode.updateLineIntoBlockWithPrefix(relName, fmt.Sprintf("    target: () => %s,", targetVar), "target:", "}")
+
+	if rel.IsMultiple() {
+		thisCode.updateLineIntoBlockWithPrefix(relName, "    multiple: true,", "multiple:", "}")
+	} else {
+		thisCode.updateLineIntoBlockWithPrefix(relName, "    multiple: false,", "multiple: true", "")
+	}
+
+	if rel.IsRequiredInDb() || rel.isMandatoryInput() {
+		thisCode.updateLineIntoBlockWithPrefix(relName, "    required: true,", "required:", "}")
+	} else {
+		thisCode.updateLineIntoBlockWithPrefix(relName, "    required: false,", "required: true", "")
+	}
+}
+
+// adding the type of the data of a model, e.g. "export type Company = ModelData<typeof company>;"
+func (thisCode *codeFile) addModelTypeIfNeeded(modelName string, typeName string) {
+	// such a line is parsed as being part of the model's block
+	for _, block := range thisCode.blocks {
+		for _, line := range block.lines {
+			if line != nil && strings.HasPrefix(strings.TrimSpace(line.rawline), "export type "+typeName+" ") {
+				return
+			}
+		}
+	}
+
+	thisCode.ensureNamedImport("type ModelData", "newModel")
+	thisCode.addNewBlockAfterBlock(fmt.Sprintf("export type %s = ModelData<typeof %s>;", typeName, modelName), true, "type:"+typeName, true, modelName)
+}
+
+// the names imported with the "import { ... } from" syntax, without their "type" modifier
+func (thisCode *codeFile) importedNames() map[string]bool {
+	names := map[string]bool{}
+	for _, block := range thisCode.blocks {
+		if match := namedImportsRegexp.FindStringSubmatch(block.joinedRawLines()); match != nil {
+			for _, name := range strings.Split(match[1], ",") {
+				name = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(name), "type "))
+				if parts := strings.Split(name, " as "); len(parts) == 2 {
+					name = strings.TrimSpace(parts[1])
+				}
+				if name != "" {
+					names[name] = true
+				}
+			}
+		}
+	}
+
+	return names
+}
+
+// the content of the block's lines, on 1 line
+func (block *codeBlock) joinedRawLines() string {
+	rawlines := []string{}
+	for _, line := range block.lines {
+		if line != nil && line.isCode && strings.TrimSpace(line.rawline) != "" {
+			rawlines = append(rawlines, strings.TrimSpace(line.rawline))
+		}
+	}
+
+	return strings.Join(rawlines, " ")
+}
+
+// making sure the given entry - e.g. "newRelationship" or "type ModelData" - is imported, by adding it to the
+// existing import that also imports the "anchor", e.g. "newModel"
+func (thisCode *codeFile) ensureNamedImport(entry string, anchor string) {
+	if thisCode.importedNames()[strings.TrimPrefix(entry, "type ")] {
+		return
+	}
+
+	for _, block := range thisCode.blocks {
+		match := namedImportsRegexp.FindStringSubmatch(block.joinedRawLines())
+		if match == nil || !slices.ContainsFunc(strings.Split(match[1], ","), func(name string) bool {
+			return strings.TrimSpace(name) == anchor
+		}) {
+			continue
+		}
+
+		// the import is either on 1 line, or spans several ones, e.g. after a code formatter ran on the file
+		if len(block.lines) == 0 {
+			continue
+		}
+		if first := block.lines[0]; first != nil && strings.Contains(first.rawline, "}") {
+			end := strings.Index(first.rawline, "}")
+			before := strings.TrimRight(first.rawline[:end], " ")
+			if !strings.HasSuffix(before, ",") && !strings.HasSuffix(before, "{") {
+				before += ","
+			}
+			first.rawline = before + " " + entry + " " + first.rawline[end:]
+			return
+		}
+
+		for pos, line := range block.lines {
+			if line != nil && strings.HasPrefix(strings.TrimSpace(line.rawline), "}") && pos > 0 {
+				previous := block.lines[pos-1]
+				if previous == nil {
+					return
+				}
+				indent := previous.rawline[:len(previous.rawline)-len(strings.TrimLeft(previous.rawline, " \t"))]
+				if !strings.HasSuffix(strings.TrimSpace(previous.rawline), ",") {
+					previous.rawline = strings.TrimRight(previous.rawline, " ") + ","
+				}
+				block.lines = append(block.lines[:pos], append([]*codeLine{newCodeLine(indent+entry+",", true)}, block.lines[pos:]...)...)
+				return
+			}
+		}
+	}
+}
+
 // adding an import for an enum
 func (thisCode *codeFile) addEnumImport(enumVar string) {
 	enumImport := fmt.Sprintf("import * as %s from \"./%s\"", enumVar, enumVar)
+	thisCode.addNewBlockAtPosition(enumImport, true, enumVar, false, thisCode.findLastImportPosition())
+}
+
+// adding an import for an enum provided by a TS library; if the enum was imported from a local file so far, the import is moved to the library
+func (thisCode *codeFile) addEnumImportFromLib(enumVar string, libName string) {
+	enumImport := fmt.Sprintf("import { %s } from '~/vendor/%s';", enumVar, libName)
+
+	if block := thisCode.blocksMap[enumVar]; block != nil {
+		if first := block.lines[0]; first != nil && strings.HasPrefix(strings.TrimSpace(first.rawline), "import * as") {
+			block.lines[0] = newCodeLine(enumImport, true)
+		}
+		return
+	}
+
 	thisCode.addNewBlockAtPosition(enumImport, true, enumVar, false, thisCode.findLastImportPosition())
 }
 
@@ -318,14 +579,15 @@ func (thisCode *codeFile) findLastImportPosition() (pos int) {
 // enum files generation
 // ------------------------------------------------------------------------------------------------
 
-func generateWebAppEnum(destdir string, enumType string, enum IEnum) {
-	filename := "_" + core.PascalToCamel(enumType) + ".ts"
-	var filepath string
-	if strings.HasPrefix(destdir, "..") {
-		filepath = path.Join(destdir, modelsDIRNAME, filename)
-	} else {
-		filepath = path.Join(destdir, modelsDIRPATH, filename)
+func (thisServer *server) generateWebAppEnum(destdir string, enumType string, enumSource IEnumSource, regen bool) {
+	filepath := path.Join(tsModelsDir(destdir), "_"+core.PascalToCamel(enumType)+".ts")
+
+	// do we need to (re)generate the file?
+	if !regen && core.FileExists(filepath) && core.EnsureModTime(filepath).After(enumSource.getLastMod()) {
+		return // the file already exists and is older than our changes in the enum's file
 	}
+
+	enum := enumSource.NewEnumValue()
 
 	content := "// Generated by Aldev, do not edit!" + newline
 	allTypes := []string{}
@@ -344,6 +606,44 @@ func generateWebAppEnum(destdir string, enumType string, enum IEnum) {
 	content += fmt.Sprintf("export type %s = %s;\n", enumType, strings.Join(typeDecl, " | "))
 
 	core.WriteToFile(content, filepath)
+	thisServer.Info(fmt.Sprintf("(Re-)generated file %s", filepath))
+}
+
+const barrelHEADER = "// Generated by Aldev, do not edit!"
+
+// generating the file exposing the models & enums handled here - those that are provided by a TS library
+// vendored in the destination are not, as they must be used from the library, which exposes them as well
+func (thisServer *server) generateModelsBarrel(destdir string, generatedModels []string, generatedEnumTypes []string) {
+	if len(generatedModels)+len(generatedEnumTypes) == 0 {
+		return
+	}
+
+	filepath := path.Join(tsModelsDir(destdir), "index.ts")
+
+	// we don't want to overwrite a barrel that has been written by hand
+	if core.FileExists(filepath) {
+		if first, _, _ := strings.Cut(string(core.ReadFile(filepath, false)), "\n"); first != barrelHEADER {
+			thisServer.Warn(fmt.Sprintf("Not generating the barrel, as %s was not generated", filepath))
+			return
+		}
+	}
+
+	lines := []string{barrelHEADER}
+	enumNames := []string{}
+	for _, enumType := range generatedEnumTypes {
+		enumNames = append(enumNames, "_"+core.PascalToCamel(enumType))
+	}
+	slices.Sort(enumNames)
+	for _, enumName := range enumNames {
+		lines = append(lines, fmt.Sprintf("export * as %s from './%s';", enumName, enumName))
+	}
+	slices.Sort(generatedModels)
+	for _, modelName := range generatedModels {
+		lines = append(lines, fmt.Sprintf("export * from './%s';", modelName))
+	}
+
+	core.WriteToFile(strings.Join(lines, newline)+newline, filepath)
+	thisServer.Info(fmt.Sprintf("(Re-)generated file %s", filepath))
 }
 
 func makeEnumName(label string) string {
@@ -430,6 +730,19 @@ func (thisCode *codeFile) addNewBlockAfterBlock(rawline string, isCode bool, id 
 	return thisCode.addNewBlockAtPosition(rawline, isCode, id, blankBefore, blockPos)
 }
 
+// adding a block before another one
+func (thisCode *codeFile) addNewBlockBeforeBlock(rawline string, isCode bool, id string, blankBefore bool, blockID string) *codeBlock {
+	blockPos := len(thisCode.blocks)
+	for pos, block := range thisCode.blocks {
+		if block.id == blockID {
+			blockPos = pos
+			break
+		}
+	}
+
+	return thisCode.addNewBlockAtPosition(rawline, isCode, id, blankBefore, blockPos)
+}
+
 // adding a new block of code before the one counted from the end, with indexFromEnd, which must be >= 1;
 // if we use indexFromEnd = 1, then we're inserting something before the last code block;
 // if we use indexFromEnd = 2, then it's before the before-the-last; etc...
@@ -497,6 +810,20 @@ func (thisCode *codeFile) insertLineIntoBlockBeforePrefix(blockID string, newLin
 			line := block.lines[pos]
 			if line != nil && strings.HasPrefix(line.rawline, insertBeforePrefix) {
 				break
+			}
+		}
+
+		// a code formatter can indent the closing bracket, e.g. when it splits the call over several lines
+		if pos < 0 && insertBeforePrefix == "}" {
+			for pos = len(block.lines) - 1; pos >= 0; pos-- {
+				if line := block.lines[pos]; line != nil && strings.HasPrefix(strings.TrimSpace(line.rawline), insertBeforePrefix) {
+					// the new line then follows the indentation of the line before the bracket
+					if pos > 0 && block.lines[pos-1] != nil {
+						previous := block.lines[pos-1].rawline
+						newLine = previous[:len(previous)-len(strings.TrimLeft(previous, " \t"))] + strings.TrimSpace(newLine)
+					}
+					break
+				}
 			}
 		}
 
@@ -684,12 +1011,12 @@ func (thisServer *server) parseCode(filepath string) (code *codeFile) {
 		// case strings.HasPrefix(content, "const") && strings.Contains(content, "fieldAtom("):
 		case strings.HasPrefix(rawline, "const"):
 			// using what's between "const" and "=" as an ID
-			code.addNewBlock(rawline, true, extractBlockID(content, 5, "="), false)
+			code.addNewBlock(rawline, true, withoutTypeAnnotation(extractBlockID(content, 5, "=")), false)
 
 		// case strings.HasPrefix(content, "export const") && strings.Contains(content, "fieldConfigAtom("):
 		case strings.HasPrefix(content, "export const"):
 			// using what's between "export const" and "=" as an ID
-			code.addNewBlock(rawline, true, extractBlockID(content, 12, "="), false)
+			code.addNewBlock(rawline, true, withoutTypeAnnotation(extractBlockID(content, 12, "=")), false)
 
 		case strings.HasPrefix(content, "export function"):
 			// using what's between "export const" and "=" as an ID
@@ -705,7 +1032,49 @@ func (thisServer *server) parseCode(filepath string) (code *codeFile) {
 		core.PanicMsgIfErr(err, "Could not scan file '%s'", filepath)
 	}
 
+	code.mapEnumsImportedByName()
+
 	return
+}
+
+var namedImportsRegexp = regexp.MustCompile(`(?s)^import\s+(?:type\s+)?\{([^}]*)\}`)
+
+// the enums can also be imported by name - e.g. "import { _boStatus, newField } from '~/vendor/goaldr'", possibly on
+// several lines - so we make sure we find them thanks to their ID too, in order not to import them twice
+func (thisCode *codeFile) mapEnumsImportedByName() {
+	for _, block := range thisCode.blocks {
+		if len(block.lines) == 0 || block.lines[0] == nil || !strings.HasPrefix(strings.TrimSpace(block.lines[0].rawline), "import ") &&
+			!strings.HasPrefix(strings.TrimSpace(block.lines[0].rawline), "import{") {
+			continue
+		}
+
+		rawlines := []string{}
+		for _, line := range block.lines {
+			if line != nil {
+				rawlines = append(rawlines, strings.TrimSpace(line.rawline))
+			}
+		}
+
+		if match := namedImportsRegexp.FindStringSubmatch(strings.Join(rawlines, " ")); match != nil {
+			for _, name := range strings.Split(match[1], ",") {
+				// handling "type _x" and "_x as _y"
+				name = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(name), "type "))
+				if parts := strings.Split(name, " as "); len(parts) == 2 {
+					name = strings.TrimSpace(parts[1])
+				}
+				if strings.HasPrefix(name, "_") && thisCode.blocksMap[name] == nil {
+					thisCode.blocksMap[name] = block
+				}
+			}
+		}
+	}
+}
+
+// a declared constant can have a type annotation - e.g. "Name: Relationship<...>" - which is not part of its name
+func withoutTypeAnnotation(id string) string {
+	name, _, _ := strings.Cut(id, ":")
+
+	return strings.TrimSpace(name)
 }
 
 // building an ID from a line, starting from an index, and stopping at a given character

@@ -307,8 +307,8 @@ func With(relationship *Relationship, with ...ILoadingConfig) ILoadingConfig {
 	return thisConfig
 }
 
-// extractModels extracts all the business object models involved in the given loading config
-func extractModels(cfg ILoadingConfig) map[utils.ModelName]IBusinessObjectModel {
+// getLoadedModels extracts all the business object models involved in the given loading config
+func getLoadedModels(cfg ILoadingConfig) map[utils.ModelName]IBusinessObjectModel {
 	models := map[utils.ModelName]IBusinessObjectModel{}
 
 	if cfg == nil {
@@ -321,7 +321,7 @@ func extractModels(cfg ILoadingConfig) map[utils.ModelName]IBusinessObjectModel 
 		}
 	}
 	for _, subConfig := range cfg.getRelationshipsToLoad() {
-		for name, model := range extractModels(subConfig) {
+		for name, model := range getLoadedModels(subConfig) {
 			models[name] = model
 		}
 	}

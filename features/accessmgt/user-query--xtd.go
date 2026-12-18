@@ -67,12 +67,18 @@ func (bo *UserQuery) Duplicate(mode goald.DuplicationMode, keepIDs bool, optCach
 
 	clone.CreatedByID = bo.CreatedByID
 	clone.Creation = bo.Creation
+	clone.CreationMax = bo.CreationMax
+	clone.CreationMin = bo.CreationMin
 	clone.CreatorKind = bo.CreatorKind
+	clone.FirstName = bo.FirstName
+	clone.LastName = bo.LastName
 	clone.Modification = bo.Modification
 	clone.ModifiedByID = bo.ModifiedByID
 	clone.ModifierKind = bo.ModifierKind
 	clone.Page = bo.Page
 	clone.PageSize = bo.PageSize
+	clone.PrincipalLevelMin = bo.PrincipalLevelMin
+	clone.PrincipalStatus = bo.PrincipalStatus
 	clone.Realm = bo.Realm
 	clone.Status = bo.Status
 	clone.UniqueAuthID = bo.UniqueAuthID
@@ -120,10 +126,18 @@ func (bo *UserQuery) GetValueAsString(propertyName string) string {
 		return core.Int64ToString(int64(bo.CreatedByID))
 	case "Creation":
 		return core.DateToString(bo.Creation)
+	case "CreationMax":
+		return core.DateToString(bo.CreationMax)
+	case "CreationMin":
+		return core.DateToString(bo.CreationMin)
 	case "CreatorKind":
 		return core.IntToString(bo.CreatorKind.Val())
+	case "FirstName":
+		return bo.FirstName
 	case "ID":
 		return core.Int64ToString(int64(bo.ID))
+	case "LastName":
+		return bo.LastName
 	case "Modification":
 		return core.DateToString(bo.Modification)
 	case "ModifiedByID":
@@ -134,6 +148,10 @@ func (bo *UserQuery) GetValueAsString(propertyName string) string {
 		return core.IntToString(bo.Page)
 	case "PageSize":
 		return core.IntToString(bo.PageSize)
+	case "PrincipalLevelMin":
+		return core.IntToString(bo.PrincipalLevelMin.Val())
+	case "PrincipalStatus":
+		return core.IntToString(bo.PrincipalStatus.Val())
 	case "Realm":
 		return string(bo.Realm)
 	case "Status":
@@ -152,11 +170,19 @@ func (bo *UserQuery) SetValueAsString(propertyName string, valueAsString string)
 		bo.CreatedByID = goald.BObjID(core.StringToInt64(valueAsString, "CreatedByID"))
 	case "Creation":
 		bo.Creation = core.StringToDate(valueAsString, "Creation")
+	case "CreationMax":
+		bo.CreationMax = core.StringToDate(valueAsString, "CreationMax")
+	case "CreationMin":
+		bo.CreationMin = core.StringToDate(valueAsString, "CreationMin")
 	case "CreatorKind":
 		bo.CreatorKind = goald.PrincipalKind(core.StringToInt(valueAsString, "CreatorKind"))
 		core.PanicMsgIf(bo.CreatorKind.String() == "", "Could not set 'CreatorKind' to %s since it's not a listed value", valueAsString)
+	case "FirstName":
+		bo.FirstName = valueAsString
 	case "ID":
 		bo.ID = goald.BObjID(core.StringToInt64(valueAsString, "ID"))
+	case "LastName":
+		bo.LastName = valueAsString
 	case "Modification":
 		bo.Modification = core.StringToDate(valueAsString, "Modification")
 	case "ModifiedByID":
@@ -168,6 +194,12 @@ func (bo *UserQuery) SetValueAsString(propertyName string, valueAsString string)
 		bo.Page = core.StringToInt(valueAsString, "Page")
 	case "PageSize":
 		bo.PageSize = core.StringToInt(valueAsString, "PageSize")
+	case "PrincipalLevelMin":
+		bo.PrincipalLevelMin = goald.PrincipalLevel(core.StringToInt(valueAsString, "PrincipalLevelMin"))
+		core.PanicMsgIf(bo.PrincipalLevelMin.String() == "", "Could not set 'PrincipalLevelMin' to %s since it's not a listed value", valueAsString)
+	case "PrincipalStatus":
+		bo.PrincipalStatus = goald.PrincipalStatus(core.StringToInt(valueAsString, "PrincipalStatus"))
+		core.PanicMsgIf(bo.PrincipalStatus.String() == "", "Could not set 'PrincipalStatus' to %s since it's not a listed value", valueAsString)
 	case "Realm":
 		bo.Realm = auth.Realm(valueAsString)
 	case "Status":
@@ -251,14 +283,14 @@ func (bo *UserQuery) IsModelValid() goald.Error {
 	if _, isLegitValue := bo.ModifierKind.Values()[bo.ModifierKind.Val()]; !isLegitValue {
 		return goald.FuncError("Invalid value '%d' for 'UserQuery.ModifierKind'", bo.ModifierKind.Val())
 	}
-	if bo.Realm == "" {
-		return goald.FuncError("'Realm' is mandatory and must have a non-zero value")
+	if _, isLegitValue := bo.PrincipalLevelMin.Values()[bo.PrincipalLevelMin.Val()]; !isLegitValue {
+		return goald.FuncError("Invalid value '%d' for 'UserQuery.PrincipalLevelMin'", bo.PrincipalLevelMin.Val())
+	}
+	if _, isLegitValue := bo.PrincipalStatus.Values()[bo.PrincipalStatus.Val()]; !isLegitValue {
+		return goald.FuncError("Invalid value '%d' for 'UserQuery.PrincipalStatus'", bo.PrincipalStatus.Val())
 	}
 	if _, isLegitValue := bo.Status.Values()[bo.Status.Val()]; !isLegitValue {
 		return goald.FuncError("Invalid value '%d' for 'UserQuery.Status'", bo.Status.Val())
-	}
-	if bo.UniqueAuthID == "" {
-		return goald.FuncError("'UniqueAuthID' is mandatory and must have a non-zero value")
 	}
 
 	return nil

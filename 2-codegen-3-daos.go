@@ -134,7 +134,7 @@ func (thisServer *server) generateAllObjectDAOs(srcdir string, regen bool) (code
 
 			// do we meed to generate a DAO for this business object ?
 			if existingDAO := existingDAOFiles[dbType][boModel.GetName()]; regen ||
-				existingDAO == nil || existingDAO.modTime.Before(boModel.getLastBOMod()) {
+				existingDAO == nil || existingDAO.modTime.Before(boModel.getLastMod()) {
 
 				// generating the missing or outdated DAO
 				daoGen.generateOneDAO(srcdir, string(dbType), boModel)
@@ -1227,7 +1227,7 @@ func (thisGen *daoGenerator) generateScanRowFunc(model IBusinessObjectModel, ext
 		case propertyTypeSTRING:
 			declarations = append(declarations, propVarName+" string")
 			scanTargets = append(scanTargets, "&"+propVarName)
-			// the field can be of a named string type (e.g. utils.CountryCode), which requires a conversion
+			// the field can be of a named string type (e.g. i18n.CountryCode), which requires a conversion
 			if namedTypeExpr := getNonBuiltInFieldType(model.getType(), fieldName, extraImports); namedTypeExpr != "" {
 				assignments = append(assignments, fmt.Sprintf("%s.%s = %s(%s)", varName, fieldName, namedTypeExpr, propVarName))
 			} else {

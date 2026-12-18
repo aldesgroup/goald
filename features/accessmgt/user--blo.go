@@ -74,6 +74,12 @@ var principalLoading = sync.OnceValue(currentUserLoading)
 var queryAuthUser = g.Find[*User, *UserQuery]().Where(
 	model.User().Realm().Equals(model.UserQuery().Realm()),
 	model.User().UniqueAuthID().Equals(model.UserQuery().UniqueAuthID()),
+	model.User().FirstName().Equals(model.UserQuery().FirstName()),
+	model.User().LastName().Equals(model.UserQuery().LastName()),
+	model.User().Creation().GreaterThanOrEqual(model.UserQuery().CreationMin()),
+	model.User().Creation().LessThanOrEqual(model.UserQuery().CreationMax()),
+	model.User().PrincipalLevel().GreaterThanOrEqual(model.UserQuery().PrincipalLevelMin()),
+	model.User().PrincipalStatus().Equals(model.UserQuery().PrincipalStatus()),
 )
 
 // ----------------------------------------------------------------------------

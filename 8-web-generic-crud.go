@@ -191,8 +191,8 @@ func GenericHandleCreate[BOTYPE IBusinessObject](group *EndpointGroup) *manyForM
 			// return the created instance after cleaning cycles
 			return AllCleaned(inputs), hstatus.Created, fmt.Sprintf("Created %d new '%T' instances", len(inputs), inputs[0])
 		},
-		// not loading anything in this
-		WithOnlyFieldsOf[BOTYPE]())
+		// we might be creating the business objects with their relationships
+		WithFirstLayerOf[BOTYPE]())
 
 	ep.Label(fmt.Sprintf("Create a new %s", ep.getResourceModel().GetName()))
 	ep.Description(fmt.Sprintf("Performs controls and saves the given %s instance in the database", ep.getResourceModel().GetName()))

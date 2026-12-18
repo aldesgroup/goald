@@ -17,7 +17,8 @@ func init() {
 		TargetWith(model.Translation().Lang()).
 		Label("List translations").
 		Description("Returns the translations for the given route").
-		SetPublic()
+		SetPublic().
+		SetCalledFromWebApp()
 }
 
 func listTranslations(webCtx g.WebContext, params *TranslationQuery) ([]*Translation, hstatus.Code, string) {

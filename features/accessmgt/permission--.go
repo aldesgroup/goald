@@ -18,4 +18,6 @@ func init() {
 	model.Permission().SetInDbByName("accessmgt")
 	model.Permission().Owner().SetChildToParent(model.PermissionOwner().Permissions())
 	model.Permission().ResourceType().SetSize(24)
+
+	goald.SetAutoCRUD[*Permission](goald.InGroup(groupAUTH)).SetAdminOnly()
 }
