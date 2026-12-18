@@ -24,11 +24,12 @@ type ExecCreateContext struct {
 	MaskPattern []bool                                           // the per-row secret-column mask pattern, e.g. {false, false, true}
 	BObjs       []IBusinessObject                                // the business objects to insert
 	FillRow     func(bObj IBusinessObject, args []any, base int) // fills in the args slice for one row, starting at index 'base'
+	SelfCreate  bool                                             // indicates if the model allows self-creation of instances
 }
 
 // ExecBatchCreate performs a batched, multi-row insert of the business objects described by the given context; returns a map
 // of each object's pre-ID to its newly assigned DB ID to help consolidate the real DB IDs back onto the inserted business objects.
-func (baseDAO *BusinessObjectDAO) ExecBatchCreate(ctx *ExecCreateContext) (map[int]BObjID, error) {
+func (baseDAO *BusinessObjectDAO) ExecBatchCreate(ctx *ExecCreateContext) (map[int]BObjID, Error) {
 	// this will hold the mapping between each business object's pre-ID and its newly assigned DB ID,
 	// allowing for the consolidation done later on in dbInsert
 	rowToIDMap := make(map[int]BObjID, len(ctx.BObjs))
@@ -52,8 +53,8 @@ func (baseDAO *BusinessObjectDAO) ExecBatchCreate(ctx *ExecCreateContext) (map[i
 	var newID BObjID
 
 	// some DB pecularities
-	var placeholder = baseDAO.model.getDB().get.QueryPlaceholder()
-	var placeholderIndexed = baseDAO.model.getDB().is.QueryPlaceholderIndexed()
+	var placeholder = baseDAO.mainDb.get.QueryPlaceholder()
+	var placeholderIndexed = baseDAO.mainDb.is.QueryPlaceholderIndexed()
 
 	for start := 0; start < len(ctx.BObjs); start += batchSize {
 		end := start + batchSize
@@ -105,7 +106,7 @@ func (baseDAO *BusinessObjectDAO) ExecBatchCreate(ctx *ExecCreateContext) (map[i
 		// executing the insert query and retrieving the new IDs, along with the pre-IDs they relate to;
 		// wrapped in a func so 'defer rows.Close()' runs at the end of *this batch*, not at the end of
 		// ExecBatchCreate - otherwise every batch's rows would stay open until the whole function returns
-		if errBatch := func() (err error) {
+		if errBatch := func() (err Error) {
 			rows, errQuery := baseDAO.Query(batchMask, queryBuilder.String(), batchArgs...)
 			if errQuery != nil {
 				return baseDAO.HandleDbError(errQuery)
@@ -113,20 +114,20 @@ func (baseDAO *BusinessObjectDAO) ExecBatchCreate(ctx *ExecCreateContext) (map[i
 
 			defer func() {
 				if errClose := rows.Close(); errClose != nil && err == nil {
-					err = ErrorC(errClose, "Could not close the rows")
+					err = TechErrorC(errClose, "Could not close the rows")
 				}
 			}()
 
 			for rows.Next() {
 				if errScan := rows.Scan(&preID, &newID); errScan != nil {
-					return ErrorC(errScan, "Could not scan the row")
+					return TechErrorC(errScan, "Could not scan the row")
 				}
 
 				rowToIDMap[preID] = newID
 			}
 
 			if errRows := rows.Err(); errRows != nil && err == nil {
-				err = ErrorC(errRows, "Error iterating over the rows")
+				err = TechErrorC(errRows, "Error iterating over the rows")
 			}
 
 			return
@@ -135,7 +136,75 @@ func (baseDAO *BusinessObjectDAO) ExecBatchCreate(ctx *ExecCreateContext) (map[i
 		}
 	}
 
+	if ctx.SelfCreate {
+		if err := baseDAO.execSelfCreatedBy(ctx, rowToIDMap); err != nil {
+			return nil, err
+		}
+	}
+
 	return rowToIDMap, nil
+}
+
+// execSelfCreatedBy records the just-inserted principals that have no creator as their own creator
+func (baseDAO *BusinessObjectDAO) execSelfCreatedBy(ctx *ExecCreateContext, rowToIDMap map[int]BObjID) Error {
+	// gathering the IDs of the concerned rows, by principal kind
+	idsByKind := map[PrincipalKind][]BObjID{}
+	for _, bObj := range ctx.BObjs {
+		if principal, isPrincipal := bObj.(IPrincipal); isPrincipal && principal.GetCreatedByID() == 0 {
+			newID := rowToIDMap[bObj.GetPreID()]
+			idsByKind[principal.GetKind()] = append(idsByKind[principal.GetKind()], newID)
+			bObj.setCreatedBy(newID, principal.GetKind())
+		}
+	}
+
+	var placeholder = baseDAO.mainDb.get.QueryPlaceholder()
+	var placeholderIndexed = baseDAO.mainDb.is.QueryPlaceholderIndexed()
+	var queryBuilder strings.Builder
+
+	model := modelFor(baseDAO.modelName)
+	createdByFieldColumn := model.getField(boFieldCreatedByID).getColumnName()
+	creatorKindFieldColumn := model.getField(boFieldCreatorKind).getColumnName()
+
+	for kind, ids := range idsByKind {
+		for start := 0; start < len(ids); start += batchSize {
+			batchIDs := ids[start:min(start+batchSize, len(ids))]
+			batchArgs := make([]any, 0, len(batchIDs)+1)
+			batchArgs = append(batchArgs, int(kind))
+
+			queryBuilder.Reset()
+			queryBuilder.WriteString("UPDATE ")
+			queryBuilder.WriteString(ctx.Table)
+			queryBuilder.WriteString(" SET ")
+			queryBuilder.WriteString(createdByFieldColumn)
+			queryBuilder.WriteString(" = id, ")
+			queryBuilder.WriteString(creatorKindFieldColumn)
+			queryBuilder.WriteString(" = ")
+			queryBuilder.WriteString(placeholder)
+			if placeholderIndexed {
+				queryBuilder.WriteString("1")
+			}
+			queryBuilder.WriteString(" WHERE id IN (")
+			for i, id := range batchIDs {
+				if i > 0 {
+					queryBuilder.WriteString(", ")
+				}
+				queryBuilder.WriteString(placeholder)
+				if placeholderIndexed {
+					queryBuilder.WriteString(strconv.Itoa(i + 2))
+				}
+				batchArgs = append(batchArgs, int64(id))
+			}
+			queryBuilder.WriteString(") AND ")
+			queryBuilder.WriteString(createdByFieldColumn)
+			queryBuilder.WriteString(" = 0")
+
+			if _, err := baseDAO.Exec(nil, queryBuilder.String(), batchArgs...); err != nil {
+				return TechErrorC(err, "Could not set the creator of the new principals in '%s'", ctx.Table)
+			}
+		}
+	}
+
+	return nil
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -152,7 +221,7 @@ type ExecCreateLinkContext struct {
 }
 
 // ExecBatchCreateLink performs a batched, multi-row insert of all the link rows described by the given context
-func (baseDAO *BusinessObjectDAO) ExecBatchCreateLink(ctx *ExecCreateLinkContext) error {
+func (baseDAO *BusinessObjectDAO) ExecBatchCreateLink(ctx *ExecCreateLinkContext) Error {
 
 	// gathering all the rows to insert first, since we can't know their number upfront - each source
 	// object may have any number of targets (including none) for this relationship
@@ -211,7 +280,7 @@ func (baseDAO *BusinessObjectDAO) ExecBatchCreateLink(ctx *ExecCreateLinkContext
 
 		// link tables don't have secret columns, so there's no need for a mask here
 		if _, err := baseDAO.Exec(nil, queryBuilder.String(), batchArgs...); err != nil {
-			return ErrorC(err, "Error while inserting link rows into '%s'", ctx.Table)
+			return TechErrorC(err, "Error while inserting link rows into '%s'", ctx.Table)
 		}
 	}
 

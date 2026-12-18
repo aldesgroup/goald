@@ -3,7 +3,7 @@ package iot
 import (
 	"sync"
 
-	"github.com/aldesgroup/goald"
+	"github.com/aldesgroup/goald/v2"
 )
 
 // ----------------------------------------------------------------------------
@@ -11,45 +11,45 @@ import (
 // TODO remove this ultimately
 // ----------------------------------------------------------------------------
 
-type User struct {
-	goald.BusinessObject
+// type User struct {
+// 	goald.BusinessObject
 
-	UserFullName string
-}
+// 	UserFullName string
+// }
 
-func (thisUser *User) GetUsername() string {
-	return thisUser.UserFullName
-}
+// func (thisUser *User) GetUsername() string {
+// 	return thisUser.UserFullName
+// }
 
-// GetMemberships implements [goald.IUser].
-func (thisUser *User) GetMemberships() []goald.IUserGroup {
-	panic("unimplemented")
-}
+// // GetMemberships implements [goald.IUser].
+// func (thisUser *User) GetMemberships() []goald.IUserGroup {
+// 	panic("unimplemented")
+// }
 
-var users = []goald.IUser{
-	newUser(125, "John Doe"),
-	newUser(233, "Jane Doe"),
-	newUser(984, "Peter Smith"),
-}
+// var users = []goald.IUser{
+// 	newUser(125, "John Doe"),
+// 	newUser(233, "Jane Doe"),
+// 	newUser(984, "Peter Smith"),
+// }
 
-func newUser(id int, fullname string) (usr *User) {
-	usr = &User{}
-	usr.ID = goald.BObjID(id)
-	usr.UserFullName = fullname
+// func newUser(id int, fullname string) (usr *User) {
+// 	usr = &User{}
+// 	usr.ID = goald.BObjID(id)
+// 	usr.UserFullName = fullname
 
-	return
-}
+// 	return
+// }
 
-// TODO remove once we have an ORM
-func GetUser(id int) goald.IUser {
-	for _, usr := range users {
-		if int(usr.GetID()) == id {
-			return usr
-		}
-	}
+// // TODO remove once we have an ORM
+// func GetUser(id int) goald.IUser {
+// 	for _, usr := range users {
+// 		if int(usr.GetID()) == id {
+// 			return usr
+// 		}
+// 	}
 
-	return nil
-}
+// 	return nil
+// }
 
 // ----------------------------------------------------------------------------
 // Link Device <-> User
@@ -119,7 +119,7 @@ func GetDeviceBoostrap(serial string) *DeviceBootstrap {
 // }
 
 // // Pseudo: db is *sql.DB, tx optional if you create related rows
-// func GetOrCreateByEmail(ctx context.Context, db *sql.DB, email string) (*Obj, error) {
+// func GetOrCreateByEmail(ctx context.Context, db *sql.DB, email string) (*Obj, goald.Error) {
 //     // 1) Try to insert
 //     _, err := db.ExecContext(ctx,
 //         `INSERT INTO users (email) VALUES (@p1)`, email) // Use placeholders for your driver/DB

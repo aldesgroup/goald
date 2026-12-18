@@ -1,9 +1,9 @@
 package server
 
 // import (
-// 	g "github.com/aldesgroup/goald"
-// 	"github.com/aldesgroup/goald/features/hstatus"
-// 	"github.com/aldesgroup/goald/features/iot"
+// 	g "github.com/aldesgroup/goald/v2"
+// 	"github.com/aldesgroup/goald/v2/features/hstatus"
+// 	"github.com/aldesgroup/goald/v2/features/iot"
 // )
 
 // func init() {

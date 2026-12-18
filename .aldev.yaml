@@ -1,7 +1,6 @@
 appname: goald
 lib:
     srcdir: .
-    # config: main/config.yaml
     bindir: bin
 codeswaps:
     - from: "."
@@ -10,3 +9,7 @@ codeswaps:
           - replace: "// replace github.com/aldesgroup/corego => ../../open/corego"
             with: "replace github.com/aldesgroup/corego => ../../open/corego"
             eofcom: true
+# the web part of goald
+web:
+  build:
+    srcdir: ../goaldr/lib

@@ -10,9 +10,9 @@ import (
 	"sync"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/dbconn"
-	"github.com/aldesgroup/goald/features/reflection"
-	"github.com/aldesgroup/goald/features/utils"
+	"github.com/aldesgroup/goald/v2/features/dbconn"
+	"github.com/aldesgroup/goald/v2/features/reflection"
+	"github.com/aldesgroup/goald/v2/features/utils"
 )
 
 // ------------------------------------------------------------------------------------------------
@@ -68,6 +68,66 @@ func (m *sourceModuleRegitry) Register(source IBusinessObjectModelSource) *sourc
 	sourceRegistry.items[source.GetName()] = source
 
 	return m
+}
+
+// ------------------------------------------------------------------------------------------------
+// Registering Enum Sources - which is separate from the Business Object Model Sources registry
+// ------------------------------------------------------------------------------------------------
+
+// The registry for all the app's enum sources
+var enumRegistry = &struct {
+	items map[string]IEnumSource // all the enum types! mapped by the name
+	mx    sync.Mutex
+}{
+	items: map[string]IEnumSource{},
+}
+
+func (m *sourceModuleRegitry) RegisterEnum(source IEnumSource) *sourceModuleRegitry {
+	enumRegistry.mx.Lock()
+	defer enumRegistry.mx.Unlock()
+
+	source.setModule(m.module)
+
+	// registering the enum type globally
+	enumRegistry.items[source.GetName()] = source
+
+	return m
+}
+
+// ------------------------------------------------------------------------------------------------
+// Registering the TS libraries providing the models & enums of the modules
+// ------------------------------------------------------------------------------------------------
+
+type tsLibs struct {
+	web    string // the name of the web library, e.g. goaldr
+	native string // the name of the native library, e.g. goaldn
+}
+
+// The registry for the names of the TS libraries - web & native - that provide the models & enums of each module.
+// These names come from the aldev configuration of the module, and not from the module's name.
+var tsLibRegistry = &struct {
+	items map[sourceModuleName]tsLibs
+	mx    sync.Mutex
+}{
+	items: map[sourceModuleName]tsLibs{},
+}
+
+// declares the TS libraries providing the models & enums of the module; empty names are for the absent libraries
+func (m *sourceModuleRegitry) WithTSLib(web string, native string) *sourceModuleRegitry {
+	tsLibRegistry.mx.Lock()
+	defer tsLibRegistry.mx.Unlock()
+
+	tsLibRegistry.items[m.module] = tsLibs{web: web, native: native}
+
+	return m
+}
+
+// returns the TS libraries registered for the given module
+func getTSLibs(module sourceModuleName) tsLibs {
+	tsLibRegistry.mx.Lock()
+	defer tsLibRegistry.mx.Unlock()
+
+	return tsLibRegistry.items[module]
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -132,7 +192,7 @@ func getDbAdapter(dbType dbconn.DatabaseType) iDBAdapter {
 	dbAdapter := dbAdapterRegistry.dbAdapters[dbType]
 	if dbAdapter == nil {
 		panic(fmt.Sprintf("No DB adapter found for database type '%s'. "+
-			"You should add this import: _ \"github.com/aldesgroup/goald/features/dbconn/%s\"",
+			"You should add this import: _ \"github.com/aldesgroup/goald/v2/features/dbconn/%s\"",
 			dbType, getPackageForDbServerType(dbType)))
 	}
 

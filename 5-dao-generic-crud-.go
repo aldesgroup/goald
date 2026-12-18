@@ -20,8 +20,8 @@ var (
 
 func (baseDAO *BusinessObjectDAO) makePlaceholdersString(nbPlaceholders int) string {
 	// some DB pecularities
-	var placeholder = baseDAO.model.getDB().get.QueryPlaceholder()
-	var placeholderIndexed = baseDAO.model.getDB().is.QueryPlaceholderIndexed()
+	var placeholder = baseDAO.mainDb.get.QueryPlaceholder()
+	var placeholderIndexed = baseDAO.mainDb.is.QueryPlaceholderIndexed()
 
 	// building the placeholders string, e.g. "$1,$2,$3" for Postgres, or "?,?,?" for MySQL
 	sb := strings.Builder{}

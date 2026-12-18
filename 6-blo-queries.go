@@ -14,7 +14,7 @@ import (
 // particular business object used for containing search parameter values
 type ISearchParamValues interface {
 	IBusinessObject
-	DoBeforeSearch(bloCtx BloContext) error
+	DoBeforeSearch(bloCtx BloContext) Error
 	getPage() int
 	getPageSize() int
 }
@@ -30,11 +30,10 @@ type IQuery interface {
 	withName(queryName queryName) IQuery
 	getName() queryName
 	getWhere() IClause
-	getLoadingConfig() ILoadingConfig
 }
 
 type IClause interface {
-	isValid(forQuery IQuery) error
+	isValid(forQuery IQuery) Error
 	ToString(pretty bool, indentation ...string) string
 	GetSubClauses() []IClause
 	GetType() clauseType
@@ -48,7 +47,6 @@ type query[SEARCHEDBOS IBusinessObject, QUERYPARAMVALUES ISearchParamValues] str
 	queryParamsModel     IBusinessObjectModel
 	name                 queryName
 	where                IClause // combines every clause passed to Where(...) into a single AND-ed clause tree
-	loadingConf          ILoadingConfig
 }
 
 func (q *query[SEARCHEDBOS, QUERYPARAMVALUES]) getWhere() IClause {
@@ -72,37 +70,21 @@ func (q *query[SEARCHEDBOS, QUERYPARAMVALUES]) getName() queryName {
 	return q.name
 }
 
-func (q *query[SEARCHEDBOS, QUERYPARAMVALUES]) getLoadingConfig() ILoadingConfig {
-	return q.loadingConf
-}
-
 // ----------------------------------------------------------------------------
 // Query creation & registration
 // ----------------------------------------------------------------------------
 
 // Find creates a new query for the given searched business objects and search parameter values.
 // The retrieved business objects are loaded according to the given loading configuration
-func Find[SEARCHEDBOS IBusinessObject, QUERYPARAMVALUES ISearchParamValues](loadingConf ...ILoadingConfig) *query[SEARCHEDBOS, QUERYPARAMVALUES] {
+func Find[SEARCHEDBOS IBusinessObject, QUERYPARAMVALUES ISearchParamValues]() *query[SEARCHEDBOS, QUERYPARAMVALUES] {
 	// retrieving the models for the searched business objects and the search parameter values
 	searchedObjectsModel := modelFor((*new(SEARCHEDBOS)).GetModelName())
 	queryParamsModel := modelFor((*new(QUERYPARAMVALUES)).GetModelName())
-
-	// dealing with the optinal loading config for reading business objects
-	var loadingCfg ILoadingConfig
-	if len(loadingConf) > 1 {
-		core.PanicMsg("Find: only 1 default loading config for read business objects is allowed, but %d were provided", len(loadingConf))
-	}
-	if len(loadingConf) > 0 {
-		loadingCfg = loadingConf[0]
-	} else {
-		loadingCfg = modelFor((*new(SEARCHEDBOS)).GetModelName(), true).ReadWithFirstLayer()
-	}
 
 	// new query
 	q := &query[SEARCHEDBOS, QUERYPARAMVALUES]{
 		searchedObjectsModel: searchedObjectsModel,
 		queryParamsModel:     queryParamsModel,
-		loadingConf:          loadingCfg,
 	}
 
 	// registering & returning it
@@ -181,19 +163,19 @@ func (thisClause *clause) Or(clauses ...IClause) IClause {
 	}
 }
 
-func (thisClause *clause) isValid(forQuery IQuery) error {
+func (thisClause *clause) isValid(forQuery IQuery) Error {
 	if len(thisClause.subClauses) == 0 {
 		if thisClause.left == nil {
-			return Error("Clause is invalid: left property is nil")
+			return TechError("Clause is invalid: left property is nil")
 		}
 		if thisClause.right == nil && len(thisClause.values) == 0 {
-			return Error("Clause is invalid: right property is nil and values are empty")
+			return TechError("Clause is invalid: right property is nil and values are empty")
 		}
 		if thisClause.left.ownerModel().GetName() != forQuery.getSearchedObjectsModel().GetName() {
-			return Error("Clause is invalid: left property '%s' does not belong to the query's model '%s'", thisClause.left.GetName(), forQuery.getSearchedObjectsModel().GetName())
+			return TechError("Clause is invalid: left property '%s' does not belong to the query's model '%s'", thisClause.left.GetName(), forQuery.getSearchedObjectsModel().GetName())
 		}
 		if thisClause.right != nil && thisClause.right.ownerModel().GetName() != forQuery.getQueryParamsModel().GetName() {
-			return Error("Clause is invalid: right property '%s' does not belong to the query's 'using' model '%s'", thisClause.right.GetName(), forQuery.getQueryParamsModel().GetName())
+			return TechError("Clause is invalid: right property '%s' does not belong to the query's 'using' model '%s'", thisClause.right.GetName(), forQuery.getQueryParamsModel().GetName())
 		}
 		return nil
 	}

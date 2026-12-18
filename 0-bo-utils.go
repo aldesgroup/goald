@@ -7,15 +7,14 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/aldesgroup/goald/features/reflection"
-	"github.com/aldesgroup/goald/features/utils"
+	"github.com/aldesgroup/goald/v2/features/reflection"
+	"github.com/aldesgroup/goald/v2/features/utils"
 )
 
 var (
-	typeBUSINESSxOBJECT     = reflection.TypeOf((*BusinessObject)(nil), true)
-	typeSEARCHxPARAMxVALUES = reflection.TypeOf((*SearchParamValues)(nil), true)
-	typeIxBUSINESSxOBJECT   = reflection.TypeOf((*IBusinessObject)(nil), true)
-	typeIxENUM              = reflection.TypeOf((*IEnum)(nil), true)
+	typeBUSINESSxOBJECT   = reflection.TypeOf((*BusinessObject)(nil), true)
+	typeIxBUSINESSxOBJECT = reflection.TypeOf((*IBusinessObject)(nil), true)
+	typeIxENUM            = reflection.TypeOf((*IEnum)(nil), true)
 )
 
 // ------------------------------------------------------------------------------------------------

@@ -21,7 +21,7 @@ func init() {
 // ----------------------------------------------------------------------------
 
 // default implem
-func (this *SearchParamValues) DoBeforeSearch(bloCtx BloContext) error {
+func (this *SearchParamValues) DoBeforeSearch(bloCtx BloContext) Error {
 	// default implementation does nothing
 	return nil
 }

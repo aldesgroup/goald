@@ -6,12 +6,14 @@ package goald
 
 import (
 	"fmt"
+	"slices"
 	"sort"
+	"strings"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/dbconn"
-	"github.com/aldesgroup/goald/features/reflection"
-	"github.com/aldesgroup/goald/features/utils"
+	"github.com/aldesgroup/goald/v2/features/dbconn"
+	"github.com/aldesgroup/goald/v2/features/reflection"
+	"github.com/aldesgroup/goald/v2/features/utils"
 )
 
 // TODO pagination all the way
@@ -29,17 +31,15 @@ type IBusinessObjectModel interface {
 	AddUniqueCombination(props ...IBusinessObjectProperty) // to indicate that a combination of properties must be unique in the DB
 	SetAutoCRUD()                                          // to automatically start the generic CRUD endpoints for this business object model
 	SetMaxListSize(int)                                    // to set the maximum number of items that can be listed for this business object model
-	SetListLoadingConfig(loadingConfig ILoadingConfig)     // to set the loading config suitable for loading lists of this business object type
-
-	// // access to generic properties (fields & relationships)
-	// ID() IField
+	SetSelfCreate()                                        // to indicate that instances of this model can be self-created (e.g., principals creating themselves)
 
 	// private methods
 	setName(name utils.ModelName)
 	isAbstract() bool
+	isOrExtends(modelName utils.ModelName) bool // true if this is the given model, or if it inherits (by embedding) some of its properties
 	isPersistedHere() bool
 	isNotPersisted() bool
-	getDB() *DB
+	getInDB() *DB
 	isPersisted() bool
 	getTableName(withSchema bool) string
 	getDescription() string
@@ -59,6 +59,10 @@ type IBusinessObjectModel interface {
 	getIdField() *BigIntField
 	getMaxListSize() int
 	getNaturalName() string
+	canSelfCreate() bool
+
+	// accessors for common fields
+	Creation() *DateField // the creation timestamp field, common to all business objects
 
 	// utils
 	getPersistedProperties() []IBusinessObjectProperty
@@ -68,15 +72,12 @@ type IBusinessObjectModel interface {
 
 	// technical stuff
 	resolve() IBusinessObjectModel
+	finalize() IBusinessObjectModel
 	getType() reflection.GoaldType
 
 	// this makes each model aware of its source, and capable of instantiating new business objects of its type
 	IBusinessObjectModelSource
-
-	// defining special load configurations for this model
-	ReadNoRelationship() ILoadingConfig   // returns a loading config that loads only the model's own properties, and no relationships
-	ReadWithFirstLayer() ILoadingConfig   // returns a loading config that loads only the direct relationships of this business object type
-	getListLoadingConfig() ILoadingConfig // returns a loading config suitable for loading lists of this business object type
+	getSource() IBusinessObjectModelSource
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -96,6 +97,7 @@ type businessObjectModel struct {
 	persistedProperties              []IBusinessObjectProperty            // all the properties - fields or relationships - persisted on this model
 	uniqueCombinations               map[string][]IBusinessObjectProperty // a combination of properties that must be unique in the DB
 	idField                          *BigIntField                         // accessor to the ID field
+	creationField                    *DateField                           // accessor to the Creation field
 	usedInNativeApp                  bool                                 // true if this model is used in the native app
 	usedInWebApp                     bool                                 // true if this model is used in the web app
 	boType                           *reflection.GoaldType                // the Go type associated with this BO model
@@ -106,12 +108,14 @@ type businessObjectModel struct {
 	childToParentRelationship        *Relationship                        // if this model is a child in a parent-child relationship, then this is the relationship to the parent
 	relationshipsWithRequiredBackref []*Relationship                      // all the relationships through which the target BOs cannot be persisted without a backref to this BO
 	maxListSize                      int                                  // the maximum number of items that can be listed for this business object model
-	listLoadingConfig                ILoadingConfig                       // the loading config suitable for loading lists of this business object type
 	naturalName                      string                               // the natural name of the business object model, used for display purposes
+	selfCreate                       bool                                 // if true, then instances of this model can be self-created (e.g., principals creating themselves)
 }
 
-const BoFieldID = "ID"       // the name of the ID field, which is a special case in Goald
-const boFieldPreID = "preID" // the name of the row ID field, which is a special case in Goald
+const BoFieldID = "ID"                   // the name of the ID field, which is a special case in Goald
+const boFieldPreID = "preID"             // the name of the row ID field, which is a special case in Goald
+const boFieldCreatedByID = "CreatedByID" // the name of the field holding the ID of the principal who created a business object
+const boFieldCreatorKind = "CreatorKind" // the name of the field holding the kind of the principal who created a business object
 
 func NewBusinessObjectModel() IBusinessObjectModel {
 	model := &businessObjectModel{
@@ -122,12 +126,21 @@ func NewBusinessObjectModel() IBusinessObjectModel {
 	// adding the generic fields
 	model.idField = AddBigIntField(model, "BusinessObject", BoFieldID, false)
 	preIDField := AddIntField(model, "BusinessObject", boFieldPreID, false)
+	statusField := AddEnumField(model, "BusinessObject", "Status", false, "goald.BoStatus")
 	creationField := AddDateField(model, "BusinessObject", "Creation", false)
+	model.creationField = creationField
+	createdByIDField := AddBigIntField(model, "BusinessObject", boFieldCreatedByID, false)
+	creatorKindField := AddEnumField(model, "BusinessObject", boFieldCreatorKind, false, "goald.PrincipalKind")
 	AddDateField(model, "BusinessObject", "Modification", false)
+	AddBigIntField(model, "BusinessObject", "ModifiedByID", false)
+	AddEnumField(model, "BusinessObject", "ModifierKind", false, "goald.PrincipalKind")
 
 	// some tweaking
 	preIDField.setTechnical()
+	statusField.SetRequiredInDb()
 	creationField.SetRequiredInDb()
+	createdByIDField.SetRequiredInDb()
+	creatorKindField.SetRequiredInDb()
 
 	return model
 }
@@ -185,8 +198,8 @@ func (boModel *businessObjectModel) SetMaxListSize(maxListSize int) {
 	boModel.maxListSize = maxListSize
 }
 
-func (boModel *businessObjectModel) SetListLoadingConfig(loadingConfig ILoadingConfig) {
-	boModel.listLoadingConfig = loadingConfig
+func (boModel *businessObjectModel) SetSelfCreate() {
+	boModel.selfCreate = true
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -209,7 +222,27 @@ func (boModel *businessObjectModel) isNotPersisted() bool {
 	return boModel.inNoDB
 }
 
-func (boModel *businessObjectModel) getDB() *DB {
+func (boModel *businessObjectModel) isOrExtends(modelName utils.ModelName) bool {
+	if boModel.name == modelName {
+		return true
+	}
+
+	// an embedded model's properties are inherited, but they still remember where they've been declared
+	for _, field := range boModel.getFields() {
+		if field.getDeclaringBO() == modelName {
+			return true
+		}
+	}
+	for _, rel := range boModel.getRelationships() {
+		if rel.getDeclaringBO() == modelName {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (boModel *businessObjectModel) getInDB() *DB {
 	return boModel.db
 }
 
@@ -313,16 +346,28 @@ func (boModel *businessObjectModel) getMaxListSize() int {
 	return boModel.maxListSize
 }
 
-func (boModel *businessObjectModel) getListLoadingConfig() ILoadingConfig {
-	return boModel.listLoadingConfig
-}
-
 func (boModel *businessObjectModel) getNaturalName() string {
 	if boModel.naturalName == "" {
 		boModel.naturalName = core.PascalToNatural(string(boModel.name))
 	}
 
 	return boModel.naturalName
+}
+
+func (boModel *businessObjectModel) canSelfCreate() bool {
+	return boModel.selfCreate
+}
+
+func (boModel *businessObjectModel) getSource() IBusinessObjectModelSource {
+	return boModel.source
+}
+
+// ------------------------------------------------------------------------------------------------
+// Access to common fields
+// ------------------------------------------------------------------------------------------------
+
+func (boModel *businessObjectModel) Creation() *DateField {
+	return boModel.creationField
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -375,6 +420,23 @@ func (boModel *businessObjectModel) resolve() IBusinessObjectModel {
 
 					// importing the configuration of the super model's property
 					boModel.importConfig(parentRel, rel)
+
+					// a polymorphic relationship only knows the backref declared on the abstract parent model, which has
+					// no table: so a concrete model inheriting such a backref (a plain FK column on its own table) must
+					// make itself known as a backref too, which is how the polymorphic side finds its actual targets.
+					// Example:
+					// - the User#Profiles relationship persistency is done indirectly thanks to a backref declared on a
+					//  parent abstract model for user profiles; so the concrete model must register itself through a backref.
+					// The commented log line below can show something like this:
+					// - Adding backref 'MyAppProfile.User (BaseUserProfile)' for polymorphic relationship: User.Profiles (User)
+
+					if !boModel.isAbstract() && rel.needsColumn() {
+						for _, backRef := range rel.backRefSlice {
+							if backRef.IsPolymorphic() {
+								backRef.addToBackRefs(rel)
+							}
+						}
+					}
 				}
 			}
 		}
@@ -383,6 +445,16 @@ func (boModel *businessObjectModel) resolve() IBusinessObjectModel {
 
 		// tagging this model as resolved
 		boModel.resolved = true
+	}
+
+	return boModel
+}
+
+func (boModel *businessObjectModel) finalize() IBusinessObjectModel {
+	for _, rel := range boModel.getRelationships() {
+		slices.SortFunc(rel.backRefSlice, func(a, b *Relationship) int {
+			return strings.Compare(string(a.getKey()), string(b.getKey()))
+		})
 	}
 
 	return boModel

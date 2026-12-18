@@ -1,10 +1,10 @@
 package server
 
 // import (
-// 	g "github.com/aldesgroup/goald"
-// 	"github.com/aldesgroup/goald/_include/iot/model"
-// 	"github.com/aldesgroup/goald/features/hstatus"
-// 	"github.com/aldesgroup/goald/features/iot"
+// 	g "github.com/aldesgroup/goald/v2"
+// 	"github.com/aldesgroup/goald/v2/_include/iot/model"
+// 	"github.com/aldesgroup/goald/v2/features/hstatus"
+// 	"github.com/aldesgroup/goald/v2/features/iot"
 // )
 
 // var IoTBackend = g.NewEndpointGroup("IoT Backend", "Endpoints to manage IoT devices and their data")

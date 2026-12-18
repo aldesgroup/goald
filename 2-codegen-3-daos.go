@@ -10,8 +10,8 @@ import (
 	"time"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/dbconn"
-	"github.com/aldesgroup/goald/features/utils"
+	"github.com/aldesgroup/goald/v2/features/dbconn"
+	"github.com/aldesgroup/goald/v2/features/utils"
 )
 
 // ------------------------------------------------------------------------------------------------
@@ -24,7 +24,6 @@ package %[1]s
 import (
 	"database/sql"
 	"fmt"
-	"sync"
 
 	$$extraimports$$
 )
@@ -47,9 +46,7 @@ func init() {
 
 // NewDAO implements [goald.IBusinessObjectDAO].
 func (thisDAO *%[2]sDAO) NewDAO() goald.IBusinessObjectDAO {
-	%[3]sDBOnce.Do(func() {
-		%[3]sDB = string(goald.GetDB("%[4]s").Name())
-	})
+	resolveSchemaNames()
 
 	return &%[2]sDAO{}
 }
@@ -59,9 +56,7 @@ func (thisDAO *%[2]sDAO) NewDAO() goald.IBusinessObjectDAO {
 // ------------------------------------------------------------------------------------------------
 
 var (
-	%[3]sDB         string
-	%[3]sDBOnce     sync.Once
-	%[3]sUpdateMask = []bool{%[5]s}
+	%[3]sUpdateMask = []bool{%[4]s}
 	%[3]sCreateMask = append([]bool{false}, %[3]sUpdateMask...)
 )
 `
@@ -94,6 +89,11 @@ func (thisServer *server) generateAllObjectDAOs(srcdir string, regen bool) (code
 		if db.schema != nil {
 			dbTypes[db.schema.DbServer.Type] = true
 		}
+	}
+
+	// nothing to do if there are no DB types
+	if len(dbTypes) == 0 {
+		return false
 	}
 
 	// we're going to keep track of all the DAO folders to import in all the registry files
@@ -130,11 +130,11 @@ func (thisServer *server) generateAllObjectDAOs(srcdir string, regen bool) (code
 		// we only consider the concrete business objects that are persisted in this project
 		if !boModel.isInterface() && !boModel.isAbstract() && boModel.isPersistedHere() {
 			// what's the DB type involved here?
-			dbType := boModel.getDB().schema.DbServer.Type
+			dbType := boModel.getInDB().schema.DbServer.Type
 
 			// do we meed to generate a DAO for this business object ?
 			if existingDAO := existingDAOFiles[dbType][boModel.GetName()]; regen ||
-				existingDAO == nil || existingDAO.modTime.Before(boModel.getLastBOMod()) {
+				existingDAO == nil || existingDAO.modTime.Before(boModel.getLastMod()) {
 
 				// generating the missing or outdated DAO
 				daoGen.generateOneDAO(srcdir, string(dbType), boModel)
@@ -187,7 +187,7 @@ func (thisGen *daoGenerator) generateOneDAO(srcdir string, dbType string, model 
 
 	// dealing with extra imports, and making sure the model at least is imported
 	extraImports := map[string]bool{}
-	extraImports["github.com/aldesgroup/goald"] = true
+	extraImports["github.com/aldesgroup/goald/v2"] = true
 	extraImports[getImportPackageLine(model)] = true
 
 	// init of the content
@@ -195,7 +195,6 @@ func (thisGen *daoGenerator) generateOneDAO(srcdir string, dbType string, model 
 		dbType,
 		model.GetName(),
 		modelNameCamel,
-		model.getDB().name,
 		maskPattern)
 
 	// adding all the needed DAO methods
@@ -211,6 +210,8 @@ func (thisGen *daoGenerator) generateOneDAO(srcdir string, dbType string, model 
 	content += "\n"
 	content += thisGen.generateExecUpdateQuery(model)
 	content += "\n\n"
+	// content += thisGen.generateExecUpsertQuery(model)
+	// content += "\n\n"
 	content += thisGen.generateExecDeleteQuery(model)
 	content += "\n\n"
 	content += thisGen.generateExecDeleteLinksQueries(model)
@@ -305,7 +306,7 @@ func (thisGen *daoGenerator) getColumnsAndInsertData(model IBusinessObjectModel,
 }
 
 func (thisGen *daoGenerator) getColumnSQLType(prop IBusinessObjectProperty) (columnType string) {
-	columnSQLDeclaration, _ := prop.ownerModel().getDB().get.SQLColumnDeclaration(prop)
+	columnSQLDeclaration, _ := prop.ownerModel().getInDB().get.SQLColumnDeclaration(prop)
 	if index := strings.Index(columnSQLDeclaration, ")"); index != -1 {
 		columnType = columnSQLDeclaration[:index+1]
 	} else {
@@ -323,19 +324,25 @@ func (thisGen *daoGenerator) generateExecCreateQuery(model IBusinessObjectModel)
 	columns, _, argAssignments, _, nbCols := thisGen.getColumnsAndInsertData(model, "\t\t\t", true)
 	varName := core.PascalToCamel(string(model.GetName()))
 
+	// for self-created BOs
+	var selfCreate string
+	if model.canSelfCreate() {
+		selfCreate = "\n\t\tSelfCreate: true,"
+	}
+
 	return fmt.Sprintf(`
 // ------------------------------------------------------------------------------------------------
 // Insertion
 // ------------------------------------------------------------------------------------------------
 
 // ExecCreateQuery implements [goald.IBusinessObjectDAO].
-func (thisDAO *%[1]sDAO) ExecCreateQuery(bObjs ...goald.IBusinessObject) (map[int]goald.BObjID, error) {
+func (thisDAO *%[1]sDAO) ExecCreateQuery(bObjs ...goald.IBusinessObject) (map[int]goald.BObjID, goald.Error) {
 	return thisDAO.ExecBatchCreate(&goald.ExecCreateContext{
-		Table:       %[2]sDB + `+bq+`.%[4]s`+bq+`,
+		Table:       `+getSchemaVar(model.getInDB())+` + `+bq+`.%[4]s`+bq+`,
 		Columns:     `+bq+`%[5]s`+bq+`,
 		NbCols:      %[7]d,
 		MaskPattern: %[2]sCreateMask,
-		BObjs:       bObjs,
+		BObjs:       bObjs,%[8]s
 		FillRow: func(bObj goald.IBusinessObject, args []any, base int) {
 			// casting the business object to its actual type
 			%[2]s := bObj.(*%[3]s.%[1]s)
@@ -350,8 +357,21 @@ func (thisDAO *%[1]sDAO) ExecCreateQuery(bObjs ...goald.IBusinessObject) (map[in
 		columns,                   // 5
 		argAssignments,            // 6
 		nbCols,                    // 7
+		selfCreate,                // 8
 	)
 }
+
+// // getSelfCreatedByColumns returns the names of the columns holding the creator's ID and kind when the given model
+// // is itself a principal: such an object can be created without any known creator (e.g. a user created on the fly
+// // upon their first authenticated call), in which case it is recorded as its own creator right after its insert,
+// // since its ID is not known before. Returns empty strings for any other model.
+// func getSelfCreatedByColumns(model IBusinessObjectModel) (idColumn, kindColumn string) {
+// 	if !reflection.PointerTo(model.getType()).Implements(typeIxPRINCIPAL) {
+// 		return "", ""
+// 	}
+
+// 	return model.getField(boFieldCreatedByID).getColumnName(), model.getField(boFieldCreatorKind).getColumnName()
+// }
 
 // generateExecCreateLinksQueries builds the ExecCreateLinksQueries method for the given model
 func (thisGen *daoGenerator) generateExecCreateLinksQueries(model IBusinessObjectModel) string {
@@ -429,7 +449,7 @@ func (thisGen *daoGenerator) generateExecCreateLinksQueries(model IBusinessObjec
 
 		blocks += fmt.Sprintf(`
 	if err := thisDAO.ExecBatchCreateLink(&goald.ExecCreateLinkContext{
-		Table:   %[2]sDB + `+bq+`.%[5]s`+bq+`,
+		Table:   `+getSchemaVar(model.getInDB())+` + `+bq+`.%[5]s`+bq+`,
 		Columns: `+bq+`%[6]s`+bq+`,
 		NbCols:  %[7]d,
 		BObjs:   bObjs,
@@ -455,7 +475,7 @@ func (thisGen *daoGenerator) generateExecCreateLinksQueries(model IBusinessObjec
 	}
 
 	return fmt.Sprintf(`// ExecCreateLinksQueries implements [goald.IBusinessObjectDAO].
-func (thisDAO *%[1]sDAO) ExecCreateLinksQueries(bObjs ...goald.IBusinessObject) error {%[2]s
+func (thisDAO *%[1]sDAO) ExecCreateLinksQueries(bObjs ...goald.IBusinessObject) goald.Error {%[2]s
 	return nil
 }`,
 		model.GetName(), // 1
@@ -477,9 +497,9 @@ func (thisGen *daoGenerator) generateExecReadQuery(model IBusinessObjectModel) s
 // ------------------------------------------------------------------------------------------------
 
 // ExecReadQuery implements [goald.IBusinessObjectDAO].
-func (thisDAO *%[1]sDAO) ExecReadQuery(bObjIDs []any, cache *goald.BObjCache) error {
+func (thisDAO *%[1]sDAO) ExecReadQuery(bObjIDs []any, cache *goald.BObjCache) goald.Error {
 	return thisDAO.ExecRead(&goald.ReadContext{
-		Table:     %[2]sDB + `+bq+`.%[3]s`+bq+`,
+		Table:     `+getSchemaVar(model.getInDB())+` + `+bq+`.%[3]s`+bq+`,
 		Columns:   `+bq+`%[4]s`+bq+`,
 		ObjectIDs: bObjIDs,
 		BoCache:   cache,
@@ -531,7 +551,7 @@ const execReadRelationshipQueryTpl = `// ---------------------------------------
 // ------------------------------------------------------------------------------------------------
 
 // ExecReadRelationshipQuery implements [goald.IBusinessObjectDAO].
-func (thisDAO *%[1]sDAO) ExecReadRelationshipQuery(bObjIDs []any, relName string, cache *goald.BObjCache) ([]goald.IBusinessObject, error) {
+func (thisDAO *%[1]sDAO) ExecReadRelationshipQuery(bObjIDs []any, relName string, cache *goald.BObjCache) ([]goald.IBusinessObject, goald.Error) {
 	switch relName {
 %[2]s
 	default:
@@ -542,7 +562,7 @@ func (thisDAO *%[1]sDAO) ExecReadRelationshipQuery(bObjIDs []any, relName string
 
 const execReadOneRelationshipTpl = `
 // execRead%[2]s reads the "%[2]s" relationship
-func (thisDAO *%[1]sDAO) execRead%[2]s(bObjIDs []any, cache *goald.BObjCache) ([]goald.IBusinessObject, error) {
+func (thisDAO *%[1]sDAO) execRead%[2]s(bObjIDs []any, cache *goald.BObjCache) ([]goald.IBusinessObject, goald.Error) {
 	inClause, queryArgs := goald.NewQueryArgsWithINClause("%[3]s", %[4]t, bObjIDs)
 
 	return thisDAO.ExecReadRelationship(&goald.ReadRelationshipContext{
@@ -550,10 +570,10 @@ func (thisDAO *%[1]sDAO) execRead%[2]s(bObjIDs []any, cache *goald.BObjCache) ([
 			%[6]s +
 			" WHERE %[7]s" + inClause + "%[8]s",
 		Args: queryArgs.Args,
-		AttachRow: func(rows *sql.Rows) (goald.IBusinessObject, error) {
+		AttachRow: func(rows *sql.Rows) (goald.IBusinessObject, goald.Error) {
 			var sourceID, targetID goald.BObjID%[9]s
 			if errScan := rows.Scan(%[10]s); errScan != nil {
-				return nil, errScan
+				return nil, goald.TechErr(errScan)
 			}
 			return %[11]s.Get%[1]sFrom(cache, sourceID).%[12]s%[2]s(%[13]s.CachedOrNew%[14]s(%[15]s, targetID)%[16]s), nil
 		},
@@ -572,9 +592,6 @@ func (thisGen *daoGenerator) generateExecReadRelationshipQuery(model IBusinessOb
 
 		// ... but only the multiple ones, since the single-valued ones are read through the main ExecReadQuery method
 		if rel.IsMultiple() || isSingleIndirectRel {
-			// name of the model in camel case
-			modelNameCamel := core.PascalToCamel(string(model.GetName()))
-
 			// declaring some variables that will be used in the template; "local" is this model's own side of
 			// the link table (the one matching bObjIDs), "target" is the related object's side
 			var sourceColName, sourceMdlColName, targetColName, targetMdlColName, fromClause string
@@ -583,7 +600,7 @@ func (thisGen *daoGenerator) generateExecReadRelationshipQuery(model IBusinessOb
 			if rel.isDirectlyPersisted() {
 				sourceColName, sourceMdlColName = rel.getLinkTableSourceColumn()
 				targetColName, targetMdlColName = rel.getLinkTableTargetColumn()
-				fromClause = fmt.Sprintf(`" FROM " + %sDB + ".%s"`, modelNameCamel, rel.getLinkTableName())
+				fromClause = fmt.Sprintf(`" FROM " + %s + ".%s"`, getSchemaVar(model.getInDB()), rel.getLinkTableName())
 			} else if rel.isMultipleSource() {
 				// in this case, the backref is the directly persisted one, so things are a bit reversed here
 				if len(rel.backRefSlice) > 1 {
@@ -592,7 +609,7 @@ func (thisGen *daoGenerator) generateExecReadRelationshipQuery(model IBusinessOb
 				dirRel := rel.backRefSlice[0]
 				sourceColName, sourceMdlColName = dirRel.getLinkTableTargetColumn() // the backref's target is this model, so it's the source side for the link table
 				targetColName, targetMdlColName = dirRel.getLinkTableSourceColumn() // the backref's source is the other model, so it's the target side for the link table
-				fromClause = fmt.Sprintf(`" FROM " + %sDB + ".%s"`, modelNameCamel, dirRel.getLinkTableName())
+				fromClause = fmt.Sprintf(`" FROM " + %s + ".%s"`, getSchemaVar(model.getInDB()), dirRel.getLinkTableName())
 			} else if rel.IsPolymorphic() {
 				sourceColName = "source_id"
 				targetColName = "target_id"
@@ -601,13 +618,30 @@ func (thisGen *daoGenerator) generateExecReadRelationshipQuery(model IBusinessOb
 				// directly persisted on their side as a plain FK column): we build 1 SELECT per
 				// backing table, tagging each with its own literal model name (there's no real model column
 				// on these tables), and UNION them all - even when there's just 1 - so the row-scanning code
-				// below can always rely on a "target_model" column being present
+				// below can always rely on a "target_model" column being present.
+				// The backref declared on an abstract parent model is skipped, since it has no table: the actual
+				// tables, and their schemas, are the ones of the concrete models inheriting it, which can live
+				// in another schema than this model's
 				var selects []string
 				for _, dirRel := range rel.backRefSlice {
+					targetModel := dirRel.ownerModel()
+					if targetModel.isAbstract() || targetModel.isNotPersisted() {
+						continue
+					}
+
+					// the query is run on this model's connection, so the target table must be reachable from it
+					if targetModel.getInDB().schema.DbServer != model.getInDB().schema.DbServer {
+						core.PanicMsg("Relationship '%s' cannot be read: '%s' is persisted on another DB server than '%s'",
+							rel.getKey(), targetModel.GetName(), model.GetName())
+					}
+
+					schemaExpr := getSchemaVar(targetModel.getInDB())
+
 					selects = append(selects, fmt.Sprintf(`"   SELECT %s AS source_id, id AS target_id, '%s' AS target_model " +
-			"    FROM " + %sDB + ".%s"`,
-						dirRel.getColumnName(), dirRel.owner.GetName(), modelNameCamel, dirRel.owner.getTableName(false)))
+			"    FROM " + %s + ".%s"`,
+						dirRel.getColumnName(), targetModel.GetName(), schemaExpr, targetModel.getTableName(false)))
 				}
+				core.PanicMsgIf(len(selects) == 0, "No persisted model found for relationship '%s'", rel.getKey())
 				fromClause = fmt.Sprintf(`" FROM (" +
 			%s +
 			" ) %s"`,
@@ -623,7 +657,7 @@ func (thisGen *daoGenerator) generateExecReadRelationshipQuery(model IBusinessOb
 				dirRel := rel.backRefSlice[0]
 				sourceColName = dirRel.getColumnName() // the backref's target is this model, so it's the source side for this relationship
 				targetColName = "id"                   // the backref's source is the other model, so it's the target for this relationship
-				fromClause = fmt.Sprintf(`" FROM " + %sDB + ".%s"`, modelNameCamel, dirRel.owner.getTableName(false))
+				fromClause = fmt.Sprintf(`" FROM " + %s + ".%s"`, getSchemaVar(dirRel.owner.getInDB()), dirRel.owner.getTableName(false))
 			}
 
 			// aggregating the SELECT and the scanning parts
@@ -657,7 +691,7 @@ func (thisGen *daoGenerator) generateExecReadRelationshipQuery(model IBusinessOb
 				cacheOrNewType = fmt.Sprintf(".(%s)", getRelationshipFieldType(model.getType(), rel.GetName(), extraImports))
 
 				// let's not forget this then:
-				extraImports["github.com/aldesgroup/goald/features/utils"] = true
+				extraImports["github.com/aldesgroup/goald/v2/features/utils"] = true
 			} else { // or if it's a concrete model
 				cacheOrNewReceiver = rel.getUniqueTargetModel().getSrcPathName()
 				cacheOrNewObject = string(rel.getUniqueTargetName())
@@ -669,22 +703,22 @@ func (thisGen *daoGenerator) generateExecReadRelationshipQuery(model IBusinessOb
 
 			// Adding the function:
 			readRelFuncs += fmt.Sprintf(execReadOneRelationshipTpl,
-				model.GetName(),                            //  1: func (thisDAO *%[1]sDAO)
-				rel.GetName(),                              //  2: execRead%[2]s reads the "%[2]s" relationship
-				model.getDB().get.QueryPlaceholder(),       //  3: NewQueryArgsWithINClause("%[3]s", %[4]s, bObjIDs)
-				model.getDB().is.QueryPlaceholderIndexed(), //  4: NewQueryArgsWithINClause("%[3]s", %[4]s, bObjIDs)
-				selColNames,                                //  5: SELECT %[5]s
-				fromClause,                                 //  6: %[6]s (already a full " FROM ..." Go expression)
-				sourceColName,                              //  7: WHERE %[7]s" + inClause + "%[8]s"
-				sourceModelFilter,                          //  8: WHERE %[7]s" + inClause + "%[8]s"
-				mdlColScan,                                 //  9: var sourceID, targetID goald.BObjID%[9]s
-				selColVars,                                 // 10: if errScan := rows.Scan(%[10]s); errScan != nil {
-				model.getSrcPathName(),                     // 11: return %[11]s.Get%[1]sFrom(cache, sourceID)
-				attachMethod,                               // 12: .%[12]s%[2]s(%[13]s.CachedOrNew%[14]s(%[15]s, targetID)%[16]s)
-				cacheOrNewReceiver,                         // 13: .%[12]s%[2]s(%[13]s.CachedOrNew%[14]s(%[15]s, targetID)%[16]s)
-				cacheOrNewObject,                           // 14: .%[12]s%[2]s(%[13]s.CachedOrNew%[14]s(%[15]s, targetID)%[16]s)
-				cacheOrNewArg,                              // 15: .%[12]s%[2]s(%[13]s.CachedOrNew%[14]s(%[15]s, targetID)%[16]s)
-				cacheOrNewType,                             // 16: .%[12]s%[2]s(%[13]s.CachedOrNew%[14]s(%[15]s, targetID)%[16]s)
+				model.GetName(),                              //  1: func (thisDAO *%[1]sDAO)
+				rel.GetName(),                                //  2: execRead%[2]s reads the "%[2]s" relationship
+				model.getInDB().get.QueryPlaceholder(),       //  3: NewQueryArgsWithINClause("%[3]s", %[4]s, bObjIDs)
+				model.getInDB().is.QueryPlaceholderIndexed(), //  4: NewQueryArgsWithINClause("%[3]s", %[4]s, bObjIDs)
+				selColNames,                                  //  5: SELECT %[5]s
+				fromClause,                                   //  6: %[6]s (already a full " FROM ..." Go expression)
+				sourceColName,                                //  7: WHERE %[7]s" + inClause + "%[8]s"
+				sourceModelFilter,                            //  8: WHERE %[7]s" + inClause + "%[8]s"
+				mdlColScan,                                   //  9: var sourceID, targetID goald.BObjID%[9]s
+				selColVars,                                   // 10: if errScan := rows.Scan(%[10]s); errScan != nil {
+				model.getSrcPathName(),                       // 11: return %[11]s.Get%[1]sFrom(cache, sourceID)
+				attachMethod,                                 // 12: .%[12]s%[2]s(%[13]s.CachedOrNew%[14]s(%[15]s, targetID)%[16]s)
+				cacheOrNewReceiver,                           // 13: .%[12]s%[2]s(%[13]s.CachedOrNew%[14]s(%[15]s, targetID)%[16]s)
+				cacheOrNewObject,                             // 14: .%[12]s%[2]s(%[13]s.CachedOrNew%[14]s(%[15]s, targetID)%[16]s)
+				cacheOrNewArg,                                // 15: .%[12]s%[2]s(%[13]s.CachedOrNew%[14]s(%[15]s, targetID)%[16]s)
+				cacheOrNewType,                               // 16: .%[12]s%[2]s(%[13]s.CachedOrNew%[14]s(%[15]s, targetID)%[16]s)
 			)
 
 			// Adding the case:
@@ -712,13 +746,13 @@ func (thisGen *daoGenerator) generateExecUpdateQuery(model IBusinessObjectModel)
 // ------------------------------------------------------------------------------------------------
 
 // ExecUpdateQuery implements [goald.IBusinessObjectDAO].
-func (thisDAO *%[1]sDAO) ExecUpdateQuery(bObjs ...goald.IBusinessObject) error {
+func (thisDAO *%[1]sDAO) ExecUpdateQuery(bObjs ...goald.IBusinessObject) goald.Error {
     return thisDAO.ExecBatchUpdate(&goald.UpdateContext{
-		Table:       %[2]sDB + `+bq+`.%[4]s`+bq+`,
+		Table:       `+getSchemaVar(model.getInDB())+` + `+bq+`.%[4]s`+bq+`,
 		Columns:     `+bq+`%[5]s`+bq+`,
 		ColumnTypes: []string{%[8]s},
 		NbCols:      %[7]d,
-		MaskPattern: userGroupUpdateMask,
+		MaskPattern: %[2]sUpdateMask,
 		BObjs:       bObjs,
 		FillRow: func(bObj goald.IBusinessObject, args []any, base int) {
 			// casting the business object to its actual type
@@ -738,6 +772,46 @@ func (thisDAO *%[1]sDAO) ExecUpdateQuery(bObjs ...goald.IBusinessObject) error {
 	)
 }
 
+// // ------------------------------------------------------------------------------------------------
+// // Generating the CRUD(S) methods - the UPSERT part -- NOT USED FOR NOW
+// // ------------------------------------------------------------------------------------------------
+
+// func (thisGen *daoGenerator) generateExecUpsertQuery(model IBusinessObjectModel) string {
+
+// 	columns, _, argAssignments, _, nbCols := thisGen.getColumnsAndInsertData(model, "\t\t\t", true)
+// 	varName := core.PascalToCamel(string(model.GetName()))
+
+// 	return fmt.Sprintf(`
+// // ------------------------------------------------------------------------------------------------
+// // Upserting
+// // ------------------------------------------------------------------------------------------------
+
+// // ExecUpsertQuery implements [goald.IBusinessObjectDAO].
+// func (thisDAO *%[1]sDAO) ExecUpsertQuery(conflictColumns string, bObjs ...goald.IBusinessObject) (map[int]goald.UpsertedRow, goald.Error) {
+// 	return thisDAO.ExecBatchUpsert(&goald.ExecUpsertContext{
+// 		Table:           %[2]sDB + `+bq+`.%[4]s`+bq+`,
+// 		Columns:         `+bq+`%[5]s`+bq+`,
+// 		ConflictColumns: conflictColumns,
+// 		NbCols:          %[7]d,
+// 		MaskPattern:     %[2]sCreateMask,
+// 		BObjs:           bObjs,
+// 		FillRow: func(bObj goald.IBusinessObject, args []any, base int) {
+// 			// casting the business object to its actual type
+// 			%[2]s := bObj.(*%[3]s.%[1]s)
+
+// %[6]s		},
+// 	})
+// }`,
+// 		model.GetName(),           // 1
+// 		varName,                   // 2
+// 		model.getSrcPathName(),    // 3
+// 		model.getTableName(false), // 4
+// 		columns,                   // 5
+// 		argAssignments,            // 6
+// 		nbCols,                    // 7
+// 	)
+// }
+
 // ------------------------------------------------------------------------------------------------
 // Generating the CRUD(S) methods - the DELETE part
 // ------------------------------------------------------------------------------------------------
@@ -750,7 +824,7 @@ func (thisGen *daoGenerator) generateExecDeleteQuery(model IBusinessObjectModel)
 // ------------------------------------------------------------------------------------------------
 
 // ExecDeleteQuery implements [goald.IBusinessObjectDAO].
-func (thisDAO *%[1]sDAO) ExecDeleteQuery(bObjs ...goald.IBusinessObject) error {
+func (thisDAO *%[1]sDAO) ExecDeleteQuery(bObjs ...goald.IBusinessObject) goald.Error {
 	return nil // TODO
 }`,
 		model.GetName(), // 1
@@ -833,7 +907,7 @@ func (thisGen *daoGenerator) generateExecDeleteLinksQueries(model IBusinessObjec
 
 		blocks += fmt.Sprintf(`
 	if err := thisDAO.ExecBatchDeleteLink(&goald.DeleteLinkContext{
-		Table:   %[2]sDB + `+bq+`.%[5]s`+bq+`,
+		Table:   `+getSchemaVar(model.getInDB())+` + `+bq+`.%[5]s`+bq+`,
 		Columns: `+bq+`%[6]s`+bq+`,
 		NbCols:  %[7]d,
 		BObjs:   bObjs,
@@ -859,7 +933,7 @@ func (thisGen *daoGenerator) generateExecDeleteLinksQueries(model IBusinessObjec
 	}
 
 	return fmt.Sprintf(`// ExecDeleteLinksQueries implements [goald.IBusinessObjectDAO].
-func (thisDAO *%[1]sDAO) ExecDeleteLinksQueries(bObjs ...goald.IBusinessObject) error {%[2]s
+func (thisDAO *%[1]sDAO) ExecDeleteLinksQueries(bObjs ...goald.IBusinessObject) goald.Error {%[2]s
 	return nil
 }`,
 		model.GetName(), // 1
@@ -883,9 +957,9 @@ func (thisGen *daoGenerator) generateExecSearchQuery(model IBusinessObjectModel,
 // ------------------------------------------------------------------------------------------------
 
 // ExecSearchQuery implements [goald.IBusinessObjectDAO].
-func (thisDAO *%[1]sDAO) ExecSearchQuery(queryName goald.QueryName, values goald.ISearchParamValues, cache *goald.BObjCache) ([]goald.IBusinessObject, error) {
+func (thisDAO *%[1]sDAO) ExecSearchQuery(queryName goald.QueryName, values goald.ISearchParamValues, cache *goald.BObjCache) ([]goald.IBusinessObject, goald.Error) {
 	return thisDAO.ExecSearch(&goald.SearchContext{
-		Table:         %[2]sDB + `+bq+`.%[3]s`+bq+`,
+		Table:         `+getSchemaVar(model.getInDB())+` + `+bq+`.%[3]s`+bq+`,
 		Columns:       `+bq+`%[4]s`+bq+`,
 		QueryName:     queryName,
 		QueryValues:   values,
@@ -950,11 +1024,11 @@ func %[1]s(values goald.ISearchParamValues) *goald.QueryArgs {
 	// empty query, which will lead to no WHERE part
 	return goald.NewQueryArgs(%[3]d, "%[4]s", %[5]t)
 }`,
-			funcName,                             // 1
-			q.getName(),                          // 2
-			0,                                    // 3
-			model.getDB().get.QueryPlaceholder(), // 4
-			model.getDB().is.QueryPlaceholderIndexed(), // 5
+			funcName,                               // 1
+			q.getName(),                            // 2
+			0,                                      // 3
+			model.getInDB().get.QueryPlaceholder(), // 4
+			model.getInDB().is.QueryPlaceholderIndexed(), // 5
 		)
 	}
 
@@ -1025,13 +1099,13 @@ func %[1]s(values goald.ISearchParamValues) *goald.QueryArgs {
 %[5]s
 	return queryArgs
 }`,
-		funcName,                             // 1
-		q.getName(),                          // 2
-		queryParamsType,                      // 3
-		nbArgs,                               // 4
-		body.String(),                        // 5
-		model.getDB().get.QueryPlaceholder(), // 6
-		model.getDB().is.QueryPlaceholderIndexed(), // 7
+		funcName,                               // 1
+		q.getName(),                            // 2
+		queryParamsType,                        // 3
+		nbArgs,                                 // 4
+		body.String(),                          // 5
+		model.getInDB().get.QueryPlaceholder(), // 6
+		model.getInDB().is.QueryPlaceholderIndexed(), // 7
 	)
 }
 
@@ -1153,7 +1227,12 @@ func (thisGen *daoGenerator) generateScanRowFunc(model IBusinessObjectModel, ext
 		case propertyTypeSTRING:
 			declarations = append(declarations, propVarName+" string")
 			scanTargets = append(scanTargets, "&"+propVarName)
-			assignments = append(assignments, fmt.Sprintf("%s.%s = %s", varName, fieldName, propVarName))
+			// the field can be of a named string type (e.g. i18n.CountryCode), which requires a conversion
+			if namedTypeExpr := getNonBuiltInFieldType(model.getType(), fieldName, extraImports); namedTypeExpr != "" {
+				assignments = append(assignments, fmt.Sprintf("%s.%s = %s(%s)", varName, fieldName, namedTypeExpr, propVarName))
+			} else {
+				assignments = append(assignments, fmt.Sprintf("%s.%s = %s", varName, fieldName, propVarName))
+			}
 
 		case propertyTypeINT:
 			declarations = append(declarations, propVarName+" int")
@@ -1164,6 +1243,10 @@ func (thisGen *daoGenerator) generateScanRowFunc(model IBusinessObjectModel, ext
 			if fieldName == BoFieldID {
 				declarations = append(declarations, propVarName+" goald.BObjID")
 				// no assignment for the ID
+			} else if namedTypeExpr := getNonBuiltInFieldType(model.getType(), fieldName, extraImports); namedTypeExpr != "" {
+				// the field can be of a named int type (e.g. goald.BObjID), which requires a conversion
+				declarations = append(declarations, propVarName+" int64")
+				assignments = append(assignments, fmt.Sprintf("%s.%s = %s(%s)", varName, fieldName, namedTypeExpr, propVarName))
 			} else {
 				declarations = append(declarations, propVarName+" int64")
 				assignments = append(assignments, fmt.Sprintf("%s.%s = %s", varName, fieldName, propVarName))
@@ -1198,14 +1281,14 @@ func (thisGen *daoGenerator) generateScanRowFunc(model IBusinessObjectModel, ext
 // ------------------------------------------------------------------------------------------------
 
 // scan%[1]sRow instantiates and fills in one %[1]s from the current row
-func scan%[1]sRow(rows *sql.Rows, cache *goald.BObjCache) (goald.IBusinessObject, error) {
+func scan%[1]sRow(rows *sql.Rows, cache *goald.BObjCache) (goald.IBusinessObject, goald.Error) {
 	var (
 		%[3]s
 	)
 
 	if errScan := rows.Scan(
 		%[4]s); errScan != nil {
-		return nil, errScan
+		return nil, goald.TechErr(errScan)
 	}
 
 	// retrieving the object from the cache or creating a new one

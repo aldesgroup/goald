@@ -19,7 +19,7 @@ type DeleteLinkContext struct {
 }
 
 // ExecBatchDeleteLink performs a batched, multi-row delete of all the link rows described by the given context
-func (baseDAO *BusinessObjectDAO) ExecBatchDeleteLink(ctx *DeleteLinkContext) error {
+func (baseDAO *BusinessObjectDAO) ExecBatchDeleteLink(ctx *DeleteLinkContext) Error {
 
 	// gathering all the rows to delete first, since we can't know their number upfront - each source
 	// object may have any number of targets (including none) for this relationship
@@ -90,7 +90,7 @@ func (baseDAO *BusinessObjectDAO) ExecBatchDeleteLink(ctx *DeleteLinkContext) er
 
 		// link tables don't have secret columns, so there's no need for a mask here
 		if _, err := baseDAO.Exec(nil, queryBuilder.String(), batchArgs...); err != nil {
-			return ErrorC(err, "Error while deleting link rows from '%s'", ctx.Table)
+			return TechErrorC(err, "Error while deleting link rows from '%s'", ctx.Table)
 		}
 	}
 

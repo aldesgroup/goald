@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 )
@@ -50,7 +51,7 @@ func (thisLogger *textLogger) Warn(msg string, args ...any) {
 func (thisLogger *textLogger) Error(isFatal bool, msg string, args ...any) {
 	thisLogger.Logger.Error(thisLogger.makePrefix()+msg, args...)
 	if isFatal {
-		thisLogger.Logger.Error("Stopping here!")
+		thisLogger.Logger.Error("Stopping here! Stack: " + string(debug.Stack()))
 		os.Exit(1)
 	}
 }

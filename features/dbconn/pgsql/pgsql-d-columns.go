@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald"
+	"github.com/aldesgroup/goald/v2"
 )
 
 // SQLColumnDeclaration implements [goald.iDBAdapter].

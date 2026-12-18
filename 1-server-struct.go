@@ -8,7 +8,8 @@ import (
 	"time"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/logging"
+	"github.com/aldesgroup/goald/v2/features/auth"
+	"github.com/aldesgroup/goald/v2/features/logging"
 	r "github.com/julienschmidt/httprouter"
 )
 
@@ -17,16 +18,23 @@ import (
 // ------------------------------------------------------------------------------------------------
 
 type server struct {
-	logging.ILogger               // being able to log from the server
-	instance        string        // identifying this particular server instance
-	config          IServerConfig // keeping tracks of the server's configuration
-	router          *r.Router     // the HTTP router used to handle the incoming requests
-	reqCount        atomic.Int64  // the number of requests handled by this server instance since its startup
+	logging.ILogger                                      // being able to log from the server
+	instance        string                               // identifying this particular server instance
+	config          IServerConfig                        // keeping tracks of the server's configuration
+	router          *r.Router                            // the HTTP router used to handle the incoming requests
+	reqCount        atomic.Int64                         // the number of requests handled by this server instance since its startup
+	mainDB          *DB                                  // the main database connection used by the server, mainly used for applicative querying
+	authProviders   map[auth.Realm]*resolvedAuthProvider // the configured authentication providers, by realm; empty when authentication isn't configured
 }
 
 // Implementing the interface AppContext
 func (thisServer *server) CustomConfig() ICustomConfig {
 	return thisServer.config.CustomConfig()
+}
+
+// Implementing the interface AppContext
+func (thisServer *server) getMainDB() *DB {
+	return thisServer.mainDB
 }
 
 // Shortcut; true if the 'EnvType' config item is "LOCAL"

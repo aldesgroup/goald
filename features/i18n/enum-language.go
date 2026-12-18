@@ -1,4 +1,6 @@
-package utils
+package i18n
+
+import "strings"
 
 type Language int
 
@@ -34,4 +36,15 @@ func (thisLanguage Language) Val() int {
 // Values helps implement the IEnum interface
 func (thisLanguage Language) Values() map[int]string {
 	return languages
+}
+
+func LanguageFrom(value string) Language {
+	lowerValue := strings.ToLower(value)
+	for eT, label := range languages {
+		if label == lowerValue {
+			return Language(eT)
+		}
+	}
+
+	return LanguageUNDEFINED
 }

@@ -4,8 +4,8 @@ import (
 	"sync"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/reflection"
-	"github.com/aldesgroup/goald/features/utils"
+	"github.com/aldesgroup/goald/v2/features/reflection"
+	"github.com/aldesgroup/goald/v2/features/utils"
 )
 
 // ------------------------------------------------------------------------------------------------
@@ -182,6 +182,16 @@ func (r *Relationship) getTargetModelNames() []utils.ModelName {
 	return r.targetModelNames
 }
 
+// returns the list of the models of the BOs pointed by this relationship, resolving it if needed
+// WARNING: don't use it at init time, as the underlying models might not be fully initialized yet
+func (r *Relationship) getTargetModels() (result []IBusinessObjectModel) {
+	for _, modelName := range r.getTargetModelNames() {
+		result = append(result, modelFor(modelName, true))
+	}
+
+	return result
+}
+
 // returns the name of the unique target BO pointed by this relationship, or an error message if there is no unique target
 // WARNING: don't use it at init time, as the underlying models might not be fully initialized yet
 func (r *Relationship) getUniqueTargetName() utils.ModelName {
@@ -198,24 +208,29 @@ func (r *Relationship) getUniqueTargetModel() IBusinessObjectModel {
 	return modelFor(r.getUniqueTargetName(), true)
 }
 
-var interfaceImplementations = map[utils.ModelName][]utils.ModelName{}
+// the implementations are cached per target interface type (e.g. "goald.IUserGroup"), so that all the
+// relationships pointing to the same interface, whatever their owner, share the same computed implementations
+var interfaceImplementations = map[string][]utils.ModelName{}
 
 // returns the list of the names of the BOs pointed by this relationship, or the list of the types implementing the interface, if it's a polymorphic relationship
 // WARNING: don't use it at init time, as the underlying models might not be fully initialized yet
 func (r *Relationship) resolveTargetNames() []utils.ModelName {
-	// only doing this once, and caching the result for later use
-	if len(interfaceImplementations[r.owner.GetName()]) == 0 {
+	targetBoType := r.getTargetBoType()
+	cacheKey := targetBoType.String()
+
+	// only doing this once per interface, and caching the result for later use
+	if len(interfaceImplementations[cacheKey]) == 0 {
 		// now, let's look for all the business object models implementing this interface, and gather them
 		for _, model := range core.GetSortedValues(modelRegistry.items) {
 			if !model.isInterface() && !model.isAbstract() {
-				if boType := reflection.TypeOf(model.NewObject(), false); boType.Implements(r.getTargetBoType()) {
-					interfaceImplementations[r.owner.GetName()] = append(interfaceImplementations[r.owner.GetName()], model.GetName())
+				if boType := reflection.TypeOf(model.NewObject(), false); boType.Implements(targetBoType) {
+					interfaceImplementations[cacheKey] = append(interfaceImplementations[cacheKey], model.GetName())
 				}
 			}
 		}
 	}
 
-	return interfaceImplementations[r.owner.GetName()]
+	return interfaceImplementations[cacheKey]
 }
 
 // returns the reflection type of the target business object of this relationship, if known
@@ -344,4 +359,23 @@ func (r *Relationship) getBackRefName() string {
 	return r.getOnAllBackRefs("", "needsLinkTable", func(backRef *Relationship) string {
 		return backRef.GetName()
 	})
+}
+
+// ------------------------------------------------------------------------------------------------
+// Instantiation functions
+// ------------------------------------------------------------------------------------------------
+
+// If this relationship has a unique concrete target type, then this returns a new instance of that target type
+func (r *Relationship) NewTarget() IBusinessObject {
+	return NewBusinessObject(r.getUniqueTargetName(), 0)
+}
+
+// Like NewTarget, but returns false instead of panicking when the relationship has no concrete target at all, e.g. a
+// polymorphic relationship that no application has implemented yet. Several targets still panic, as that's ambiguous.
+func (r *Relationship) NewTargetIfAny() (IBusinessObject, bool) {
+	if len(r.getTargetModelNames()) == 0 {
+		return nil, false
+	}
+
+	return r.NewTarget(), true
 }

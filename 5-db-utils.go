@@ -1,40 +1,29 @@
 package goald
 
-import "github.com/aldesgroup/goald/features/logging"
+import (
+	"fmt"
+
+	"github.com/aldesgroup/goald/v2/features/logging"
+)
 
 // ----------------------------------------------------------------------------
 // DB errors
 // ----------------------------------------------------------------------------
 
-type DbError int
+// DbError is a string-based error type, so that its values can be constants, comparable in a switch or with errors.Is
+type DbError string
+
+// Error implements the error interface
+func (thisDbError DbError) Error() string {
+	return string(thisDbError)
+}
 
 const (
-	DbErrorUNIDENTIFIED    DbError = 0
-	DbErrorDUPLICATExENTRY DbError = 1
-	DbErrorINVALIDxENTRY   DbError = 2
-	DbErrorMISSINGxVALUE   DbError = 3
+	DbErrorUNIDENTIFIED    = DbError("unidentified error")
+	DbErrorDUPLICATExENTRY = DbError("duplicate entry error")
+	DbErrorINVALIDxENTRY   = DbError("invalid entry error")
+	DbErrorMISSINGxVALUE   = DbError("missing value error")
 )
-
-var dbErrors = map[int]string{
-	int(DbErrorUNIDENTIFIED):    "unidentified error",
-	int(DbErrorDUPLICATExENTRY): "duplicate entry error",
-	int(DbErrorINVALIDxENTRY):   "invalid entry error",
-	int(DbErrorMISSINGxVALUE):   "missing value error",
-}
-
-func (thisError DbError) String() string {
-	return dbErrors[int(thisError)]
-}
-
-// Val helps implement the IEnum interface
-func (thisError DbError) Val() int {
-	return int(thisError)
-}
-
-// Values helps implement the IEnum interface
-func (thisError DbError) Values() map[int]string {
-	return dbErrors
-}
 
 // ----------------------------------------------------------------------------
 // DB methods to quickly fetch stuff from the database
@@ -45,7 +34,7 @@ func (thisDB *DB) FetchStringColumn(logger logging.ILogger, failIfErr bool, m ma
 	// executing the query
 	rows, errQuery := thisDB.query(logger, nil, m, query, args...)
 	if errQuery != nil {
-		logger.Error(failIfErr, "Error while executing query '%s': %s", query, errQuery)
+		logger.Error(failIfErr, fmt.Sprintf("Error while executing query '%s': %s", query, errQuery))
 		return
 	}
 
@@ -55,14 +44,14 @@ func (thisDB *DB) FetchStringColumn(logger logging.ILogger, failIfErr bool, m ma
 	// avoid forgetting to close the rows when exiting this function
 	defer func() {
 		if errClose := rows.Close(); errClose != nil {
-			logger.Error(failIfErr, "Error while closing rows: %s", errClose)
+			logger.Error(failIfErr, fmt.Sprintf("Error while closing rows: %s", errClose))
 		}
 	}()
 
 	// iterating over the result set
 	for rows.Next() {
 		if errScan := rows.Scan(&result); errScan != nil {
-			logger.Error(failIfErr, "Error while scanning a row: %s", errScan)
+			logger.Error(failIfErr, fmt.Sprintf("Error while scanning a row: %s", errScan))
 			return
 		}
 
@@ -71,7 +60,7 @@ func (thisDB *DB) FetchStringColumn(logger logging.ILogger, failIfErr bool, m ma
 
 	// handling the error occurring during the call to .Next()
 	if errNext := rows.Err(); errNext != nil {
-		logger.Error(failIfErr, "Error while iterating over the rows: %s", errNext)
+		logger.Error(failIfErr, fmt.Sprintf("Error while iterating over the rows: %s", errNext))
 	}
 
 	return
@@ -82,7 +71,7 @@ func (thisDB *DB) FetchStringMap(logger logging.ILogger, failIfErr bool, m mask,
 	// executing the query
 	rows, errQuery := thisDB.query(logger, nil, m, query, args...)
 	if errQuery != nil {
-		logger.Error(failIfErr, "Error while executing query '%s': %s", query, errQuery)
+		logger.Error(failIfErr, fmt.Sprintf("Error while executing query '%s': %s", query, errQuery))
 		return
 	}
 
@@ -95,14 +84,14 @@ func (thisDB *DB) FetchStringMap(logger logging.ILogger, failIfErr bool, m mask,
 	// avoid forgetting to close the rows when exiting this function
 	defer func() {
 		if errClose := rows.Close(); errClose != nil {
-			logger.Error(failIfErr, "Error while closing rows: %s", errClose)
+			logger.Error(failIfErr, fmt.Sprintf("Error while closing rows: %s", errClose))
 		}
 	}()
 
 	// iterating over the result set
 	for rows.Next() { // iterating over the result set
 		if errScan := rows.Scan(&key, &value); errScan != nil {
-			logger.Error(failIfErr, "Error while scanning a row: %s", errScan)
+			logger.Error(failIfErr, fmt.Sprintf("Error while scanning a row: %s", errScan))
 			return
 		}
 
@@ -111,7 +100,7 @@ func (thisDB *DB) FetchStringMap(logger logging.ILogger, failIfErr bool, m mask,
 
 	// handling the error occurring during the call to .Next()
 	if errNext := rows.Err(); errNext != nil {
-		logger.Error(failIfErr, "Error while iterating over the rows: %s", errNext)
+		logger.Error(failIfErr, fmt.Sprintf("Error while iterating over the rows: %s", errNext))
 	}
 
 	return

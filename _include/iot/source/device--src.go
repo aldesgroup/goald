@@ -2,8 +2,8 @@
 package source
 
 import (
-	"github.com/aldesgroup/goald"
-	"github.com/aldesgroup/goald/features/iot"
+	"github.com/aldesgroup/goald/v2"
+	"github.com/aldesgroup/goald/v2/features/iot"
 )
 
 type DeviceModelSource struct {

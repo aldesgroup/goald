@@ -13,7 +13,7 @@ import (
 	"time"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/hstatus"
+	"github.com/aldesgroup/goald/v2/features/hstatus"
 	r "github.com/julienschmidt/httprouter"
 )
 
@@ -99,22 +99,59 @@ func (thisReqCtx *httpRequestContext) serve(ep iEndpoint, w http.ResponseWriter,
 	thisReqCtx.Info(fmt.Sprintf("Serving %s (%s)", ep.getPathAsString(), ep.getLabel())) // TODO change
 
 	// initialising the web context that's going to be passed to the applicative handler
-	var targetRefOrID string
-	if ep.getIDProp() != nil {
-		targetRefOrID = params.ByName(ep.getIDProp().GetName())
+	var targetRefOrIDs []string
+	for _, idProp := range ep.getIDProps() {
+		targetRefOrIDs = append(targetRefOrIDs, params.ByName(idProp.GetName()))
 	}
 
 	// prepping the context that's going to contain all the input data
 	// + some of the current endpoint's config
-	webCtx := newWebContext(thisReqCtx, ep, targetRefOrID)
+	webCtx := newWebContext(thisReqCtx, ep, targetRefOrIDs)
 
 	// prepping the response
 	resp := &response{Version: thisReqCtx.server.config.base().Version}
 
-	// TODO check auth!
+	// declared upfront so the auth check below can jump straight to "End" without it coming into scope later
+	var input any
+
+	// checking auth, unless this endpoint was explicitly marked as public (e.g. a login endpoint);
+	// authenticateRequest() itself is a no-op (nil, nil) as long as no auth provider is configured,
+	// so this stays entirely backward-compatible for servers that haven't opted into authentication
+	if !ep.isPublic() {
+		// the request is not public, so we need to authenticate it
+		claims, errAuth := thisReqCtx.server.authenticateRequest(req)
+		if errAuth != nil {
+			resp.statusObj = hstatus.Unauthorized
+			resp.Message = errAuth.Error()
+
+			goto End
+		}
+
+		// resolving the principal (user, ...) from the authenticated claims
+		principal, errPrincipal := webCtx.getPrincipalFromClaims(claims, thisReqCtx.server.config.base().Admins)
+		if errPrincipal != nil {
+			resp.statusObj = hstatus.InternalServerError
+			resp.Message = errPrincipal.Error()
+
+			goto End
+		}
+
+		// checking if the principal is allowed to access the system
+		if errCheck := webCtx.checkPrincipalAllowed(principal, ep); errCheck != nil {
+			resp.statusObj = core.IfThenElse(errCheck.IsTechnical(), hstatus.InternalServerError, hstatus.Unauthorized)
+			resp.Message = errCheck.Error()
+
+			goto End
+		}
+
+		// setting the current principal in the web context
+		webCtx.currentPrincipal = principal
+
+		// we prolly have made some use of the boCache so far, let's make sure it is clean for the subsequent operations
+		webCtx.GetBloContext().wipeBObjCache()
+	}
 
 	// checking the input
-	var input any
 	if ep.hasBodyOrParamsInput() {
 		var inputErr error
 		if ep.isBodyInputRequired() {
@@ -216,16 +253,16 @@ func (thisReqCtx *httpRequestContext) write(resp *response, w http.ResponseWrite
 }
 
 // parsing the request's body to return the business object - or list of BOs - expected as input
-func retrieveInputData(request *http.Request, webContext *webContextImpl, ep iEndpoint) (any, error) {
+func retrieveInputData(request *http.Request, webContext *webContextImpl, ep iEndpoint) (any, Error) {
 	// Handling unreadable body
 	inputBodyBytes, readErr := io.ReadAll(request.Body)
 	if readErr != nil {
-		return nil, ErrorC(readErr, "Could not read request body!")
+		return nil, TechErrorC(readErr, "Could not read request body!")
 	}
 
 	// Handling empty body
 	if len(inputBodyBytes) == 0 {
-		return nil, Error("Request body is empty")
+		return nil, FuncError("Request body is empty")
 	}
 
 	// keeping track of the raw body
@@ -235,7 +272,7 @@ func retrieveInputData(request *http.Request, webContext *webContextImpl, ep iEn
 		// Handling array of bObj input: []*package.BObj, resolving each element's own relationships too
 		bObjSlice, jsonErr := unmarshalBObjSlice(inputBodyBytes, ep.getInputOrParamsModel())
 		if jsonErr != nil {
-			return nil, ErrorC(jsonErr, "Could not unmarshall the JSON object array!")
+			return nil, TechErrorC(jsonErr, "Could not unmarshall the JSON object array!")
 		}
 
 		return bObjSlice, nil
@@ -245,7 +282,7 @@ func retrieveInputData(request *http.Request, webContext *webContextImpl, ep iEn
 		bObj := ep.getInputOrParamsModel().NewObject()
 
 		if jsonErr := unmarshalBObj(inputBodyBytes, bObj); jsonErr != nil {
-			return nil, ErrorC(jsonErr, "Could not unmarshall the JSON object!")
+			return nil, NewErrorC(jsonErr, "Could not unmarshall the JSON object!")
 		}
 
 		return bObj, nil
@@ -253,7 +290,7 @@ func retrieveInputData(request *http.Request, webContext *webContextImpl, ep iEn
 }
 
 // parsing the request's URL to build the expected SearchParamValues object
-func retrieveURLParams(request *http.Request, _ *webContextImpl, ep iEndpoint) (any, error) {
+func retrieveURLParams(request *http.Request, _ *webContextImpl, ep iEndpoint) (any, Error) {
 	// new SearchParamValues object
 	urlParams := ep.getInputOrParamsModel().NewObject().(ISearchParamValues)
 

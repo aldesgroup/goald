@@ -55,6 +55,9 @@ func (thisServer *server) checkModel(model IBusinessObjectModel) {
 
 			// enum-related checks
 			if enumField, ok := field.(*EnumField); ok {
+				// every enum type used by a model must be registered
+				mustGetEnumSource(enumNameOfField(model, field), enumUsedBy(model, field))
+
 				for _, restrictedValue := range enumField.onlyValues {
 					if fmt.Sprintf("%T", restrictedValue) != enumField.enumName {
 						core.PanicMsg("Cannot use '%v' (%T) as a '%s' value in model '%s'!",
@@ -70,7 +73,7 @@ func (thisServer *server) checkModel(model IBusinessObjectModel) {
 		// checks for the persistency requirements
 		if model.isPersisted() {
 			// checking there's an actual DB configured for this BO model
-			if model.getDB() == nil {
+			if model.getInDB() == nil {
 				core.PanicMsg("Model '%s' should be SetNotPersisted, SetAbstract, or associated with a DB", modelName)
 			}
 
@@ -147,7 +150,8 @@ func (thisServer *server) genericPropertyCodeCheck(property IBusinessObjectPrope
 	// Empty ("-") or valid camel-case JSON name
 	jsonTags := strings.Split(property.getTag("json"), ",")
 	jsonName := jsonTags[0]
-	if jsonName == "" || jsonName != "-" && jsonName != core.PascalToCamel(property.GetName()) {
+	expectedJsonName := core.PascalToCamel(property.GetName())
+	if jsonName == "" || jsonName != "-" && jsonName != expectedJsonName {
 		core.PanicMsg("Property '%s.%s' should be ignored with \"-\", or have a json tag set to '%s', not '%s'",
 			property.ownerModel().GetName(), property.GetName(), core.PascalToCamel(property.GetName()), jsonName)
 	}

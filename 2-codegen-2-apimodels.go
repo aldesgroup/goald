@@ -11,8 +11,8 @@ import (
 	"time"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/reflection"
-	"github.com/aldesgroup/goald/features/utils"
+	"github.com/aldesgroup/goald/v2/features/reflection"
+	"github.com/aldesgroup/goald/v2/features/utils"
 )
 
 const modelTEMPLATE1 = `// Generated file, do not edit!
@@ -21,7 +21,7 @@ package model
 import (
 	"sync"
 
-	g "github.com/aldesgroup/goald"$$imports$$
+	g "github.com/aldesgroup/goald/v2"$$imports$$
 )
 `
 
@@ -39,7 +39,7 @@ func **modelPrefix**$$Upper$$() *$$Upper$$Model {
 		// this helps dynamically access to the $$Upper$$ model
 		g.RegisterModel("$$Upper$$", $$lower$$)
 	})
- 
+
 	return $$lower$$
 }
 
@@ -117,7 +117,7 @@ func (thisServer *server) generateAllObjectModels(srcdir string, regen bool) (co
 			if source.isFromDir(includeDirEntry.Name()) && !source.isInterface() {
 				// do we need to regen the model file?
 				if existingModel := existingModelFiles[name]; regen ||
-					existingModel == nil || existingModel.modTime.Before(source.getLastBOMod()) {
+					existingModel == nil || existingModel.modTime.Before(source.getLastMod()) {
 					// generating the missing or outdated model
 					thisServer.generateOneModel(modelDir, source)
 

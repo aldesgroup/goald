@@ -2,8 +2,8 @@
 package i18n
 
 import (
-	"github.com/aldesgroup/goald"
-	"github.com/aldesgroup/goald/_include/i18n/model"
+	"github.com/aldesgroup/goald/v2"
+	"github.com/aldesgroup/goald/v2/_include/i18n/model"
 )
 
 type Translation struct {
@@ -12,6 +12,10 @@ type Translation struct {
 	Namespace string `json:"namespace,omitempty" io:"in" desc:"the namespace of the translation"`
 	Key       string `json:"key,omitempty"       io:"o*" desc:"the key of the translation"`
 	Value     string `json:"value,omitempty"     io:"o*" desc:"the value of the translation"`
+
+	// used only for exposing these 2 enums
+	// Country  Country  `json:"-,omitempty" io:"o*" desc:"the country code (e.g. 'FR', 'BE', 'US', etc.)"`
+	// Language Language `json:"-,omitempty" io:"o*" desc:"the language code (e.g. 'en', 'fr', 'de', etc.)"`
 }
 
 func init() {

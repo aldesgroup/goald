@@ -67,3 +67,46 @@ func (thisProperty PropertyType) Val() int {
 func (thisProperty PropertyType) Values() map[int]string {
 	return propertyTypes
 }
+
+//------------------------------------------------------------------------------
+// Business object status
+//------------------------------------------------------------------------------
+
+// BoStatus defines a status for every entity: created, modified, deleted, etc...
+type BoStatus int
+
+const (
+	// BoStatusUNKNOWN : entities with this status have an unknown state
+	BoStatusUNKNOWN BoStatus = 0
+
+	// BoStatusDELETED : entities with this status should not be used; they should be physically removed after a while
+	BoStatusDELETED BoStatus = -1
+
+	// BoStatusCREATED : entities with this status have just been created
+	BoStatusCREATED BoStatus = 1
+
+	// BoStatusUPDATED : entities with this status have been modified only once.
+	// An entity status > 0 tells how many times an entity has been updated
+	BoStatusUPDATED BoStatus = 2
+)
+
+var BoStatuses = map[int]string{
+	int(BoStatusUNKNOWN): "unknown",
+	int(BoStatusDELETED): "deleted",
+	int(BoStatusCREATED): "created",
+	int(BoStatusUPDATED): "updated",
+}
+
+func (thisStatus BoStatus) String() string {
+	return BoStatuses[int(thisStatus)]
+}
+
+// Val helps implement the IEnum interface
+func (thisStatus BoStatus) Val() int {
+	return int(thisStatus)
+}
+
+// Values helps implement the IEnum interface
+func (thisStatus BoStatus) Values() map[int]string {
+	return BoStatuses
+}

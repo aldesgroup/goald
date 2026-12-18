@@ -2,9 +2,9 @@
 package iot
 
 import (
-	"github.com/aldesgroup/goald"
-	"github.com/aldesgroup/goald/_include/iot/model"
-	"github.com/aldesgroup/goald/features/i18n"
+	"github.com/aldesgroup/goald/v2"
+	"github.com/aldesgroup/goald/v2/_include/iot/model"
+	"github.com/aldesgroup/goald/v2/features/i18n"
 )
 
 type DeviceLinkRequest struct {

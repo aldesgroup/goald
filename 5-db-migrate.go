@@ -7,8 +7,8 @@ import (
 	"time"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/dbconn"
-	"github.com/aldesgroup/goald/features/utils"
+	"github.com/aldesgroup/goald/v2/features/dbconn"
+	"github.com/aldesgroup/goald/v2/features/utils"
 )
 
 // ----------------------------------------------------------------------------
@@ -72,23 +72,22 @@ func (thisServer *server) migrateDBs() {
 	// first, checking that all the models that should be persisted have their respective DB (schema) ready
 	for _, model := range modelRegistry.items {
 		if !model.isAbstract() && !model.isNotPersisted() {
-			if model.getDB() == nil {
+			if model.getInDB() == nil {
 				core.PanicMsg("Model '%s' is persisted and yet it's not associated with a DB", model.GetName())
 			}
-			if model.getDB().do == nil {
-				core.PanicMsg("Model '%s' is persisted and yet it's DB '%s' is not initialized", model.GetName(), model.getDB().name)
+			if model.getInDB().do == nil {
+				core.PanicMsg("Model '%s' is persisted and yet it's DB '%s' is not initialized", model.GetName(), model.getInDB().name)
 			}
 
-			if modelsInAnyDB[model.getDB().schema.Name] == nil {
-				modelsInAnyDB[model.getDB().schema.Name] = map[utils.ModelName]IBusinessObjectModel{}
+			if modelsInAnyDB[model.getInDB().schema.Name] == nil {
+				modelsInAnyDB[model.getInDB().schema.Name] = map[utils.ModelName]IBusinessObjectModel{}
 			}
-			modelsInAnyDB[model.getDB().schema.Name][model.GetName()] = model
+			modelsInAnyDB[model.getInDB().schema.Name][model.GetName()] = model
 		}
 	}
 
 	// iterating over all the configured DBs, to create the missing features for each of them individually
-	allDBs := core.GetSortedValues(dbRegistry.databases)
-	newTables := map[dbconn.DbSchemaName]bool{}
+	allDBs := thisServer.getAllConnectedDBs()
 	tablesInAnyDB := map[dbconn.DbSchemaName][]string{}
 	columnsInAnyDB := map[dbconn.DbSchemaName]map[string]map[string]*tableColumnInfo{}
 	for _, db := range allDBs {
@@ -104,29 +103,15 @@ func (thisServer *server) migrateDBs() {
 		thisServer.Debug(fmt.Sprintf("Existing tables: %+v\n", tablesInThisDB))
 
 		// creating the missing structures in the DB, without touching the data
-		newTables[db.schema.Name] = thisServer.createMissingTables(db, modelsForThisDB, tablesInThisDB)
+		thisServer.createMissingTables(db, modelsForThisDB, tablesInThisDB)
 		columnsInThisDB := thisServer.getTableColumns(db)
 		columnsInAnyDB[db.schema.Name] = columnsInThisDB
 		thisServer.createMissingColumns(db, modelsForThisDB, columnsInThisDB)
 	}
 
-	// granting rights to the users on the tables
-	for _, db := range allDBs {
-		if newTables[db.schema.Name] {
-			db.mustExec(thisServer, nil, db.get.GrantAllPrivilegesOnSchemaQuery(db.schema.Name, db.schema.User))
-		}
-
-		for otherUser, access := range db.schema.Access {
-			switch access {
-			case dbconn.SchemaAccessWRITE:
-				db.mustExec(thisServer, nil, db.get.GrantAllPrivilegesOnSchemaQuery(db.schema.Name, otherUser))
-			case dbconn.SchemaAccessREAD:
-				db.mustExec(thisServer, nil, db.get.GrantReadOnSchemaQuery(db.schema.Name, otherUser))
-			default:
-				panic(fmt.Sprintf("Unknown access type '%s' for user '%s'", access, otherUser))
-			}
-		}
-	}
+	// granting rights to the users on the tables created so far; this is needed before creating the foreign keys,
+	// since referencing a table from another schema requires the REFERENCES privilege on it
+	thisServer.grantSchemaAccesses(allDBs)
 
 	// now, adding the missing features accross the DBs, that require the knowledge of all the DBs and their models
 	for _, db := range allDBs {
@@ -145,7 +130,41 @@ func (thisServer *server) migrateDBs() {
 		thisServer.extendsColumns(db, modelsForThisDB, columnsInThisDB)
 	}
 
+	// granting rights again, now that the link tables exist too: "ON ALL TABLES" only covers
+	// the tables existing at the time of the grant
+	thisServer.grantSchemaAccesses(allDBs)
+
 	thisServer.Info(fmt.Sprintf("done migrating the %d configured database(s) in %s", len(allDBs), time.Since(start)))
+}
+
+// getAllConnectedDBs returns all the DBs that have an active connection (i.e., their 'do' field is not nil)
+func (thisServer *server) getAllConnectedDBs() []*DB {
+	allDBs := map[dbconn.DbSchemaName]*DB{}
+	for _, db := range dbRegistry.databases {
+		if db.do != nil {
+			allDBs[db.schema.Name] = db
+		}
+	}
+	return core.GetSortedValues(allDBs)
+}
+
+// grantSchemaAccesses grants, on all the tables currently in each DB, the rights to the schema's own user
+// and to the other users configured to access it; these queries are idempotent
+func (thisServer *server) grantSchemaAccesses(allDBs []*DB) {
+	for _, db := range allDBs {
+		db.mustExec(thisServer, nil, db.get.GrantAllPrivilegesOnSchemaQuery(db.schema.Name, db.schema.User))
+
+		for otherUser, access := range db.schema.Access {
+			switch access {
+			case dbconn.SchemaAccessWRITE:
+				db.mustExec(thisServer, nil, db.get.GrantAllPrivilegesOnSchemaQuery(db.schema.Name, otherUser))
+			case dbconn.SchemaAccessREAD:
+				db.mustExec(thisServer, nil, db.get.GrantReadOnSchemaQuery(db.schema.Name, otherUser))
+			default:
+				panic(fmt.Sprintf("Unknown access type '%s' for user '%s'", access, otherUser))
+			}
+		}
+	}
 }
 
 // ----------------------------------------------------------------------------
@@ -154,11 +173,8 @@ func (thisServer *server) migrateDBs() {
 
 // createMissingTables reads the tables contained in the DB, and browses all the persisted BO
 // models, and create a table for each Model that does not have one yet
-func (thisServer *server) createMissingTables(db *DB, modelsForThisDB map[utils.ModelName]IBusinessObjectModel, tablesInThisDB []string) bool {
+func (thisServer *server) createMissingTables(db *DB, modelsForThisDB map[utils.ModelName]IBusinessObjectModel, tablesInThisDB []string) {
 	thisServer.Debug("Scanning for missing TABLES, for all our resources")
-
-	// flag to indicate if new tables were created
-	newTables := false
 
 	// required tables
 	requiredTables := []string{}
@@ -172,7 +188,6 @@ func (thisServer *server) createMissingTables(db *DB, modelsForThisDB map[utils.
 		// adding the table if it does not exist yet
 		if !core.InSlice(tablesInThisDB, requiredTable) {
 			thisServer.createMissingTable(db, model)
-			newTables = true
 		}
 	}
 
@@ -185,8 +200,6 @@ func (thisServer *server) createMissingTables(db *DB, modelsForThisDB map[utils.
 				db.schema.Name, existingTable))
 		}
 	}
-
-	return newTables
 }
 
 // getTableNames fetches the table names from the APP DB

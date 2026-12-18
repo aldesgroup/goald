@@ -8,9 +8,8 @@ import (
 	"time"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/dbconn"
-	"github.com/aldesgroup/goald/features/logging"
-	_ "github.com/microsoft/go-mssqldb"
+	"github.com/aldesgroup/goald/v2/features/dbconn"
+	"github.com/aldesgroup/goald/v2/features/logging"
 )
 
 // ------------------------------------------------------------------------------------------------
@@ -34,12 +33,13 @@ var allDbTypes = []dbconn.DatabaseType{
 // Helps adapt to several types of SQL databases
 type iDBAdapter interface {
 	// DB server-related methods
-	DatabaseType() dbconn.DatabaseType                                                            // the type of DB this adapter is for - should match what's configured in aldev config
-	DriverName() string                                                                           // the name of the driver to use for this DB type
-	ConnectionString(dbConfig *dbconn.DbServerConfig, user dbconn.DbUserName, pass string) string // building the connection string for a given DB config and user/pass
-	SupportsReturningID() bool                                                                    // tells whether INSERT statements can use a 'RETURNING' clause to get the new row's ID
-	QueryPlaceholder() string                                                                     // the placeholder syntax to use in queries for this DB type, e.g. "$" for Postgres, "?" for MySQL, etc.
-	QueryPlaceholderIndexed() bool                                                                // tells whether the query placeholders are indexed, e.g. "$1", "$2", etc. for Postgres, or just "?" for MySQL
+	DatabaseType() dbconn.DatabaseType                                                                           // the type of DB this adapter is for - should match what's configured in aldev config
+	DriverName() string                                                                                          // the name of the driver to use for this DB type
+	ConnectionString(dbConfig *dbconn.DbServerConfig, user dbconn.DbUserName, pass string) string                // building the connection string for a given DB config and user/pass
+	Open(dbConfig *dbconn.DbServerConfig, user dbconn.DbUserName, password dbconn.PasswordFunc) (*sql.DB, error) // opening a DB handle, asking for the user's password each time a connection is made
+	SupportsReturningID() bool                                                                                   // tells whether INSERT statements can use a 'RETURNING' clause to get the new row's ID
+	QueryPlaceholder() string                                                                                    // the placeholder syntax to use in queries for this DB type, e.g. "$" for Postgres, "?" for MySQL, etc.
+	QueryPlaceholderIndexed() bool                                                                               // tells whether the query placeholders are indexed, e.g. "$1", "$2", etc. for Postgres, or just "?" for MySQL
 
 	// DB server-related queries
 	SchemaExistsQuery() string                                  // checking if a given schema exists in the DB server
@@ -128,21 +128,24 @@ func logSQL(logger logging.ILogger, db *DB, start time.Time, m mask, query strin
 }
 
 // proxying this function so as to add functionality
-func (thisDB *DB) query(logger logging.ILogger, tx *sql.Tx, m mask, query string, args ...any) (*sql.Rows, error) {
+func (thisDB *DB) query(logger logging.ILogger, tx *sql.Tx, m mask, query string, args ...any) (*sql.Rows, Error) {
 	defer logSQL(logger, thisDB, time.Now(), m, query, args...)
 	if tx != nil {
-		return tx.Query(query, args...)
+		rows, err := tx.Query(query, args...)
+		return rows, TechErr(err)
 	}
-	return thisDB.do.Query(query, args...)
+	rows, err := thisDB.do.Query(query, args...)
+	return rows, TechErr(err)
 }
 
 // proxying this function so as to add functionality
-func (thisDB *DB) exec(logger logging.ILogger, tx *sql.Tx, m mask, query string, args ...any) (sql.Result, error) {
+func (thisDB *DB) exec(logger logging.ILogger, tx *sql.Tx, m mask, query string, args ...any) (sql.Result, Error) {
 	defer logSQL(logger, thisDB, time.Now(), m, query, args...)
 	if tx == nil {
-		return nil, fmt.Errorf("No transaction provided for exec query: %s", query)
+		return nil, TechError("No transaction provided for exec query: %s", query)
 	}
-	return tx.Exec(query, args...)
+	res, err := tx.Exec(query, args...)
+	return res, TechErr(err)
 }
 
 // proxying this function so as to add functionality - used for the 'RETURNING id'-style insert queries
@@ -180,9 +183,19 @@ func (thisServer *server) resolveDbSchema(dbSchema *dbconn.DbSchemaConfig) {
 	db.get = getDbAdapter(dbSchema.DbServer.Type)
 	db.is = db.get
 
+	// if this DB schema is the 'main' one, associate it with the server's mainDB field
+	if dbSchema.Main {
+		if thisServer.mainDB == nil {
+			thisServer.mainDB = db
+		} else {
+			core.PanicMsg("There cannot be more than one 'main' DB schema")
+		}
+	}
+
 	// same for the aliases of this DB schema
 	for _, alias := range dbSchema.Aliases {
 		aliasDB := GetDB(alias)
+		aliasDB.name = dbSchema.Name
 		aliasDB.schema = dbSchema
 		aliasDB.get = db.get
 		aliasDB.is = aliasDB.get
@@ -200,11 +213,8 @@ func (thisServer *server) connectDbSchema(dbSchema *dbconn.DbSchemaConfig) {
 	// getting the right adapter for the current DB config
 	adapter := getDbAdapter(dbSchema.DbServer.Type)
 
-	// building the connection string
-	connStr := adapter.ConnectionString(dbSchema.DbServer, dbSchema.User, dbSchema.Pass)
-
 	// opening the DB connection
-	db, err := sql.Open(adapter.DriverName(), connStr)
+	db, err := adapter.Open(dbSchema.DbServer, dbSchema.User, getDbPasswordFunc(dbSchema.DbServer, dbSchema.User, dbSchema.Pass))
 	core.PanicMsgIfErr(err, "Error opening DB schema '%s' from DB '%s'", dbSchema.Name, dbSchema.DbServer.Database)
 
 	// checking the connection to the DB schema
@@ -218,16 +228,7 @@ func (thisServer *server) connectDbSchema(dbSchema *dbconn.DbSchemaConfig) {
 
 	// doing the same for this DB aliases
 	for _, alias := range dbSchema.Aliases {
-		goaldDBAlias := GetDB(alias)
-
-		// resolving this DB alias also, which could not be done earlier
-		goaldDBAlias.get = adapter
-		goaldDBAlias.is = goaldDBAlias.get
-		goaldDBAlias.schema = dbSchema
-
-		// an alias is just another name for the same DB schema
-		goaldDBAlias.name = dbSchema.Name
-		goaldDBAlias.do = db
+		GetDB(alias).do = db
 	}
 
 	// bit of logging

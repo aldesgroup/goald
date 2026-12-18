@@ -10,8 +10,8 @@ import (
 	"os"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/logging"
-	"github.com/aldesgroup/goald/features/utils"
+	"github.com/aldesgroup/goald/v2/features/auth"
+	"github.com/aldesgroup/goald/v2/features/logging"
 	"github.com/julienschmidt/httprouter"
 )
 
@@ -56,7 +56,7 @@ func NewServer() ServerContext {
 	flag.Parse()
 
 	// reading the config file
-	serverConfig := readAndCheckConfig(confPath)
+	serverConfig := readAndCheckConfig(confPath, cgParams.codegen == 0)
 	loggerConfig := serverConfig.base().Logging
 
 	// new instance ID for the server
@@ -64,9 +64,10 @@ func NewServer() ServerContext {
 
 	// new server
 	server := &server{
-		ILogger:  logging.NewLogger(loggerConfig.resolvedLogLevel, instanceID, loggerConfig.Type, loggerConfig.FNames),
-		instance: instanceID,
-		config:   serverConfig,
+		ILogger:       logging.NewLogger(loggerConfig.resolvedLogLevel, instanceID, loggerConfig.Type, loggerConfig.FNames),
+		instance:      instanceID,
+		config:        serverConfig,
+		authProviders: map[auth.Realm]*resolvedAuthProvider{},
 	}
 	server.Info("New server")
 
@@ -75,12 +76,26 @@ func NewServer() ServerContext {
 		boModel.resolve()
 	}
 
+	// doing some finalization once the resolution is done
+	for _, boModel := range modelRegistry.items {
+		boModel.finalize()
+	}
+
 	// resolving all the DBs, i.e. knowing their type and configuration, which come from the config file
 	for _, dbConfig := range serverConfig.base().DBServers {
 		for _, dbSchema := range dbConfig.Schemas {
-			server.resolveDbSchema(dbSchema) // ==> no config for Goald !!!!
+			server.resolveDbSchema(dbSchema)
 		}
 	}
+	// resolving all the endpoints - but not needed for the first step of code generation (SOURCES)
+	if cgParams.codegen != int(codeGenSOURCES) {
+		for _, endpoint := range getSortedEndpointList() {
+			endpoint.resolve()
+		}
+	}
+
+	// resolving the configured authentication providers, if any (e.g. Microsoft Entra ID)
+	server.resolveAuthProviders()
 
 	// running the app in code generation mode, i.e. no server started here - should only be used by devs
 	if cgParams.codegen > 0 {
@@ -161,11 +176,16 @@ func (thisServer *server) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	// w.Header().Set("Access-Control-Allow-Origin", "*")
 	// TODO do better / probably through the config
 	if thisServer.IsLocal() || thisServer.IsSandbox() {
-		w.Header().Add("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
+
+		// answering the CORS preflight right here: it never needs to reach the router
+		if req.Method == http.MethodOptions && req.Header.Get("Access-Control-Request-Method") != "" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 	}
-	// w.Header().Add("Access-Control-Allow-Methods", "DELETE, POST, GET, OPTIONS")
-	// w.Header().Add("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
-	// w.Header().Add("Access-Control-Allow-Headers", "Aept, Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization")
 
 	// add protection :https://medium.com/@rahulreza920/go-1-25-is-released-faster-smarter-and-safer-9c97ff8b493d
 
@@ -205,35 +225,4 @@ func (thisServer *server) handleFor(ep iEndpoint) httprouter.Handle {
 	return func(w http.ResponseWriter, req *http.Request, params httprouter.Params) {
 		thisServer.ServeEndpoint(ep, w, req, params)
 	}
-}
-
-// ------------------------------------------------------------------------------------------------
-// Making the server a Business Logic context
-// ------------------------------------------------------------------------------------------------
-
-var _ BloContext = (*server)(nil)
-
-// BeginTransaction implements [ServerContext].
-func (thisServer *server) BeginTransaction(model IBusinessObjectModel) (bool, error) {
-	panic("unimplemented")
-}
-
-// EndTransaction implements [ServerContext].
-func (thisServer *server) EndTransaction(err error) error {
-	panic("unimplemented")
-}
-
-// IsTransactionStarted implements [ServerContext].
-func (thisServer *server) IsTransactionStarted() bool {
-	panic("unimplemented")
-}
-
-// DaoFor implements [BloContext].
-func (thisServer *server) daoFor(modelName utils.ModelName) IBusinessObjectDAO {
-	panic("unimplemented")
-}
-
-// bObjCache implements [BloContext].
-func (thisServer *server) bObjCache() *BObjCache {
-	panic("unimplemented")
 }
