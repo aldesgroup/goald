@@ -1,6 +1,6 @@
 package accessmgt
 
-import "github.com/aldesgroup/goald"
+import "github.com/aldesgroup/goald/v2"
 
 // ----------------------------------------------------------------------------
 // Implementing IPermissionOwner

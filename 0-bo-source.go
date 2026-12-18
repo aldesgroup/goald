@@ -3,10 +3,12 @@ package goald
 import (
 	"path"
 	"runtime/debug"
+	"strconv"
+	"strings"
 	"time"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/utils"
+	"github.com/aldesgroup/goald/v2/features/utils"
 )
 
 // ------------------------------------------------------------------------------------------------
@@ -159,7 +161,7 @@ var (
 	currentSourceModuleName sourceModuleName
 )
 
-// returns this module's path, e.g. "github.com/aldesgroup/goald"
+// returns this module's path, e.g. "github.com/aldesgroup/goald/v2"
 func getCurrentSourceModule() string {
 	if currentSourceModule == "" {
 		bi, ok := debug.ReadBuildInfo()
@@ -177,6 +179,13 @@ func getCurrentSourceModule() string {
 func getCurrentSourceModuleName() sourceModuleName {
 	if currentSourceModuleName == "" {
 		currentSourceModuleName = sourceModuleName(path.Base(getCurrentSourceModule()))
+		if ver := string(currentSourceModuleName); strings.HasPrefix(ver, "v") && len(ver) > 1 {
+			if _, err := strconv.Atoi(ver[1:]); err == nil {
+				currentSourceModuleName = sourceModuleName(path.Base(core.Before(getCurrentSourceModule(), "/"+ver)))
+			}
+		}
+		core.Println("getCurrentSourceModule() : %s", getCurrentSourceModule())
+		core.Println("currentSourceModuleName : %s", currentSourceModuleName)
 	}
 
 	return currentSourceModuleName

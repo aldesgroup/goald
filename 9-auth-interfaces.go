@@ -3,8 +3,8 @@ package goald
 import (
 	"sync"
 
-	"github.com/aldesgroup/goald/features/auth"
-	"github.com/aldesgroup/goald/features/utils"
+	"github.com/aldesgroup/goald/v2/features/auth"
+	"github.com/aldesgroup/goald/v2/features/utils"
 )
 
 // Allowing a user or user group to operate on a URI Path

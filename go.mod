@@ -1,4 +1,4 @@
-module github.com/aldesgroup/goald
+module github.com/aldesgroup/goald/v2
 
 go 1.27.5
 

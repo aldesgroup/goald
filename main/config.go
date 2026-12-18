@@ -1,7 +1,7 @@
 package main
 
 import (
-	g "github.com/aldesgroup/goald"
+	g "github.com/aldesgroup/goald/v2"
 )
 
 func init() {

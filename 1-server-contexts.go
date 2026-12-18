@@ -8,7 +8,7 @@
 package goald
 
 import (
-	"github.com/aldesgroup/goald/features/logging"
+	"github.com/aldesgroup/goald/v2/features/logging"
 )
 
 // ------------------------------------------------------------------------------------------------

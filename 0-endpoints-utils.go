@@ -4,7 +4,7 @@
 
 package goald
 
-import "github.com/aldesgroup/goald/features/hstatus"
+import "github.com/aldesgroup/goald/v2/features/hstatus"
 
 // ------------------------------------------------------------------------------------------------
 // The different endpoint types: (1) = 1 resource for no input

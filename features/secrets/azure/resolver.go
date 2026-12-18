@@ -8,7 +8,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azsecrets"
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald"
+	"github.com/aldesgroup/goald/v2"
 )
 
 // the resolver for Azure Key Vault secrets

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/logging"
+	"github.com/aldesgroup/goald/v2/features/logging"
 )
 
 func newTestServer() *server {

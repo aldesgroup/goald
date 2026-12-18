@@ -8,7 +8,7 @@ import (
 	"database/sql"
 	"sync"
 
-	"github.com/aldesgroup/goald/features/utils"
+	"github.com/aldesgroup/goald/v2/features/utils"
 )
 
 type BloContext interface {

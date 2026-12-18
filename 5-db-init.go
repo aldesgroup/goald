@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/dbconn"
+	"github.com/aldesgroup/goald/v2/features/dbconn"
 )
 
 func (thisServer *server) initDbServer(dbConfig *dbconn.DbServerConfig) {

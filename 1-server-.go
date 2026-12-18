@@ -10,8 +10,8 @@ import (
 	"os"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/auth"
-	"github.com/aldesgroup/goald/features/logging"
+	"github.com/aldesgroup/goald/v2/features/auth"
+	"github.com/aldesgroup/goald/v2/features/logging"
 	"github.com/julienschmidt/httprouter"
 )
 

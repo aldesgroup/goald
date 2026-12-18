@@ -3,7 +3,7 @@ package pgsql
 import (
 	"fmt"
 
-	"github.com/aldesgroup/goald/features/dbconn"
+	"github.com/aldesgroup/goald/v2/features/dbconn"
 )
 
 // ----------------------------------------------------------------------------
@@ -68,9 +68,9 @@ SELECT rc.constraint_name, tc.table_schema || '.' || tc.table_name
 // UniqueConstraintsQuery(ukPrefix string) string implements [goald.iDBAdapter]
 func (thisAdapter *dbAdapterPGSQL) UniqueConstraintsQuery(prefix string) string {
 	return fmt.Sprintf(`
-SELECT constraint_name, table_name 
+SELECT constraint_name, table_name
   FROM information_schema.table_constraints
- WHERE constraint_type = 'UNIQUE' 
-   AND constraint_name LIKE '%s%%' 
+ WHERE constraint_type = 'UNIQUE'
+   AND constraint_name LIKE '%s%%'
    AND constraint_schema = $1`, prefix)
 }

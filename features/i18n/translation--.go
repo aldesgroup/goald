@@ -2,8 +2,8 @@
 package i18n
 
 import (
-	"github.com/aldesgroup/goald"
-	"github.com/aldesgroup/goald/_include/i18n/model"
+	"github.com/aldesgroup/goald/v2"
+	"github.com/aldesgroup/goald/v2/_include/i18n/model"
 )
 
 type Translation struct {

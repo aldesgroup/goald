@@ -10,8 +10,8 @@ import (
 	"time"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/dbconn"
-	"github.com/aldesgroup/goald/features/utils"
+	"github.com/aldesgroup/goald/v2/features/dbconn"
+	"github.com/aldesgroup/goald/v2/features/utils"
 )
 
 // ------------------------------------------------------------------------------------------------
@@ -187,7 +187,7 @@ func (thisGen *daoGenerator) generateOneDAO(srcdir string, dbType string, model 
 
 	// dealing with extra imports, and making sure the model at least is imported
 	extraImports := map[string]bool{}
-	extraImports["github.com/aldesgroup/goald"] = true
+	extraImports["github.com/aldesgroup/goald/v2"] = true
 	extraImports[getImportPackageLine(model)] = true
 
 	// init of the content
@@ -691,7 +691,7 @@ func (thisGen *daoGenerator) generateExecReadRelationshipQuery(model IBusinessOb
 				cacheOrNewType = fmt.Sprintf(".(%s)", getRelationshipFieldType(model.getType(), rel.GetName(), extraImports))
 
 				// let's not forget this then:
-				extraImports["github.com/aldesgroup/goald/features/utils"] = true
+				extraImports["github.com/aldesgroup/goald/v2/features/utils"] = true
 			} else { // or if it's a concrete model
 				cacheOrNewReceiver = rel.getUniqueTargetModel().getSrcPathName()
 				cacheOrNewObject = string(rel.getUniqueTargetName())

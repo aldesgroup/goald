@@ -10,7 +10,7 @@ import (
 	"slices"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/utils"
+	"github.com/aldesgroup/goald/v2/features/utils"
 )
 
 // SearchBusinessObjects searches for business objects based on the given query and search parameter values, and loads them according to the specified loading configuration.

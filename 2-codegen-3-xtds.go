@@ -293,8 +293,8 @@ func (thisGen *xtdGenerator) generateObjectXtdForModel(model IBusinessObjectMode
 
 	// need for some imports - goald & utils are always needed
 	importsMap := map[string]bool{
-		"github.com/aldesgroup/goald":                !model.isInGoald(),
-		"github.com/aldesgroup/goald/features/utils": true,
+		"github.com/aldesgroup/goald/v2":                !model.isInGoald(),
+		"github.com/aldesgroup/goald/v2/features/utils": true,
 	}
 
 	// building the get/set cases, the relationship cases, and the validity checks

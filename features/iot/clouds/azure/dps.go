@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/aldesgroup/goald"
+	"github.com/aldesgroup/goald/v2"
 )
 
 // BuildDPSSASToken builds a SharedAccessSignature for DPS service REST.

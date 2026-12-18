@@ -11,8 +11,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/aldesgroup/goald/features/hstatus"
-	"github.com/aldesgroup/goald/features/logging"
+	"github.com/aldesgroup/goald/v2/features/hstatus"
+	"github.com/aldesgroup/goald/v2/features/logging"
 )
 
 // interface & general methods

@@ -4,8 +4,8 @@ import (
 	"fmt"
 
 	core "github.com/aldesgroup/corego"
-	g "github.com/aldesgroup/goald"
-	"github.com/aldesgroup/goald/features/hstatus"
+	g "github.com/aldesgroup/goald/v2"
+	"github.com/aldesgroup/goald/v2/features/hstatus"
 )
 
 func init() {

@@ -3,7 +3,7 @@ package iot
 import (
 	"sync"
 
-	"github.com/aldesgroup/goald"
+	"github.com/aldesgroup/goald/v2"
 )
 
 // ----------------------------------------------------------------------------

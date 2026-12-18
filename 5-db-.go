@@ -8,8 +8,8 @@ import (
 	"time"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/dbconn"
-	"github.com/aldesgroup/goald/features/logging"
+	"github.com/aldesgroup/goald/v2/features/dbconn"
+	"github.com/aldesgroup/goald/v2/features/logging"
 )
 
 // ------------------------------------------------------------------------------------------------

@@ -1,8 +1,8 @@
 package accessmgt
 
 import (
-	"github.com/aldesgroup/goald"
-	"github.com/aldesgroup/goald/_include/accessmgt/model"
+	"github.com/aldesgroup/goald/v2"
+	"github.com/aldesgroup/goald/v2/_include/accessmgt/model"
 )
 
 type PermissionOwner struct {

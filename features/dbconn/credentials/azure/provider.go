@@ -18,8 +18,8 @@ import (
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
-	"github.com/aldesgroup/goald"
-	"github.com/aldesgroup/goald/features/dbconn"
+	"github.com/aldesgroup/goald/v2"
+	"github.com/aldesgroup/goald/v2/features/dbconn"
 )
 
 // the value to put in the "auth" setting of a DB server's config

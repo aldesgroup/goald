@@ -3,7 +3,7 @@
 // ------------------------------------------------------------------------------------------------
 package goald
 
-import "github.com/aldesgroup/goald/features/utils"
+import "github.com/aldesgroup/goald/v2/features/utils"
 
 // ------------------------------------------------------------------------------------------------
 // the type of a permission

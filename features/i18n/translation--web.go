@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	g "github.com/aldesgroup/goald"
-	"github.com/aldesgroup/goald/_include/i18n/model"
-	"github.com/aldesgroup/goald/features/hstatus"
+	g "github.com/aldesgroup/goald/v2"
+	"github.com/aldesgroup/goald/v2/_include/i18n/model"
+	"github.com/aldesgroup/goald/v2/features/hstatus"
 )
 
 var GenericEPs = g.NewEndpointGroup("General", "Generic endpoints for common behaviors")

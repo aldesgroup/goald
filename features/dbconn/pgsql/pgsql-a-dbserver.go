@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/aldesgroup/goald"
-	"github.com/aldesgroup/goald/features/dbconn"
+	"github.com/aldesgroup/goald/v2"
+	"github.com/aldesgroup/goald/v2/features/dbconn"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 )

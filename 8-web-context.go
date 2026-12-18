@@ -2,7 +2,7 @@ package goald
 
 import (
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/auth"
+	"github.com/aldesgroup/goald/v2/features/auth"
 )
 
 // ------------------------------------------------------------------------------------------------

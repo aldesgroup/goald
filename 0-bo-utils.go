@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/aldesgroup/goald/features/reflection"
-	"github.com/aldesgroup/goald/features/utils"
+	"github.com/aldesgroup/goald/v2/features/reflection"
+	"github.com/aldesgroup/goald/v2/features/utils"
 )
 
 var (

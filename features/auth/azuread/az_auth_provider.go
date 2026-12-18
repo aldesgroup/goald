@@ -19,8 +19,8 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	"github.com/aldesgroup/goald"
-	"github.com/aldesgroup/goald/features/auth"
+	"github.com/aldesgroup/goald/v2"
+	"github.com/aldesgroup/goald/v2/features/auth"
 )
 
 // ProviderType is the value to use in a realm's ProviderConfig.Type to select this implementation.

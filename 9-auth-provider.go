@@ -18,7 +18,7 @@ import (
 
 	core "github.com/aldesgroup/corego"
 
-	"github.com/aldesgroup/goald/features/auth"
+	"github.com/aldesgroup/goald/v2/features/auth"
 )
 
 // ------------------------------------------------------------------------------------------------
@@ -107,7 +107,7 @@ func (thisServer *server) resolveAuthProviders() {
 	for realmID, cfg := range thisServer.config.base().AuthProviders {
 		impl := getAuthProviderImpl(cfg.Type)
 		core.PanicMsgIf(impl == nil, "No auth provider registered for type '%s' (auth realm '%s' in config). "+
-			"Did you add a blank import for the right package, e.g. _ \"github.com/aldesgroup/goald/features/auth/azuread\"?",
+			"Did you add a blank import for the right package, e.g. _ \"github.com/aldesgroup/goald/v2/features/auth/azuread\"?",
 			cfg.Type, realmID)
 
 		// the realm is the map key in the config

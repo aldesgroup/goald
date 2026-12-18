@@ -13,8 +13,8 @@ import (
 	"strings"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/logging"
-	"github.com/aldesgroup/goald/features/reflection"
+	"github.com/aldesgroup/goald/v2/features/logging"
+	"github.com/aldesgroup/goald/v2/features/reflection"
 )
 
 // ------------------------------------------------------------------------------------------------

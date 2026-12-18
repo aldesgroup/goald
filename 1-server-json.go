@@ -22,7 +22,7 @@ import (
 	"encoding/json"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/utils"
+	"github.com/aldesgroup/goald/v2/features/utils"
 )
 
 // the JSON property expected to carry the concrete model name for a polymorphic relationship

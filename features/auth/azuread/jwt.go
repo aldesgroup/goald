@@ -15,7 +15,7 @@ import (
 	"sync"
 
 	"github.com/MicahParks/keyfunc/v3"
-	"github.com/aldesgroup/goald"
+	"github.com/aldesgroup/goald/v2"
 )
 
 type keyfuncCache struct {

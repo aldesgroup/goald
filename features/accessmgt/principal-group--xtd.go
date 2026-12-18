@@ -3,8 +3,8 @@ package accessmgt
 
 import (
 	"github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald"
-	"github.com/aldesgroup/goald/features/utils"
+	"github.com/aldesgroup/goald/v2"
+	"github.com/aldesgroup/goald/v2/features/utils"
 )
 
 // ------------------------------------------------------------------------------------------------

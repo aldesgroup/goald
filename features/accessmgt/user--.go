@@ -2,9 +2,9 @@
 package accessmgt
 
 import (
-	"github.com/aldesgroup/goald"
-	g "github.com/aldesgroup/goald"
-	"github.com/aldesgroup/goald/_include/accessmgt/model"
+	"github.com/aldesgroup/goald/v2"
+	g "github.com/aldesgroup/goald/v2"
+	"github.com/aldesgroup/goald/v2/_include/accessmgt/model"
 )
 
 // Provides a partial implementation of the User business object

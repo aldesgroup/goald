@@ -5,9 +5,9 @@ import (
 	"sync"
 
 	core "github.com/aldesgroup/corego"
-	g "github.com/aldesgroup/goald"
-	"github.com/aldesgroup/goald/_include/accessmgt/model"
-	"github.com/aldesgroup/goald/features/auth"
+	g "github.com/aldesgroup/goald/v2"
+	"github.com/aldesgroup/goald/v2/_include/accessmgt/model"
+	"github.com/aldesgroup/goald/v2/features/auth"
 )
 
 // ----------------------------------------------------------------------------

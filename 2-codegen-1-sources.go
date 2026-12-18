@@ -16,7 +16,7 @@ import (
 	"time"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/utils"
+	"github.com/aldesgroup/goald/v2/features/utils"
 )
 
 const includePATH = "_include"
@@ -332,7 +332,7 @@ func (thisServer *server) genSourceFile(srcdir string, source *baseBusinessObjec
 		asInterface := ""
 		toImport := map[string]bool{}
 		if !source.isInGoald() {
-			toImport["\""+"github.com/aldesgroup/goald"+"\""] = true
+			toImport["\""+"github.com/aldesgroup/goald/v2"+"\""] = true
 		} else {
 			toImport["//$$imports$$"] = true
 		}
@@ -405,7 +405,7 @@ func (thisServer *server) genEnumSourceFile(srcdir string, sources []*baseEnumSo
 		sourceFilename = path.Join(srcdir, includePATH, path.Base(first.srcPath), sourceFOLDERxNAME, sourceBaseName+enumSourceFILExSUFFIX)
 		sourceFilePkg = sourceFOLDERxNAME
 		importPkg := path.Join(getCurrentSourceModule(), first.srcPath)
-		imports = newline + "import (" + newline + "\t\"github.com/aldesgroup/goald\"" + newline + "\t\"" + importPkg + "\"" + newline + ")" + newline
+		imports = newline + "import (" + newline + "\t\"github.com/aldesgroup/goald/v2\"" + newline + "\t\"" + importPkg + "\"" + newline + ")" + newline
 		goaldPkg = "goald."
 		enumPkg = path.Base(importPkg) + "."
 	}
@@ -435,8 +435,8 @@ func (thisServer *server) genEnumSourceFile(srcdir string, sources []*baseEnumSo
 var includePackageCache = map[string]string{}
 
 // Returns, sorted, the import paths of the registries of the packages from other modules that are imported by the files declaring
-// the business objects of the given package. E.g.: for the package "github.com/aldesgroup/goald/features/accessmgt", we look for
-// "github.com/aldesgroup/goald/_include/accessmgt", and only return it if it actually exists and has a registry.
+// the business objects of the given package. E.g.: for the package "github.com/aldesgroup/goald/v2/features/accessmgt", we look for
+// "github.com/aldesgroup/goald/v2/_include/accessmgt", and only return it if it actually exists and has a registry.
 func (thisServer *server) getUsedIncludePackages(srcdir string, sourcesInPackage *packageSources) []string {
 	result := map[string]bool{}
 
@@ -500,7 +500,7 @@ func (thisServer *server) getIncludePackageFor(srcdir, importPath string) string
 // Writing the registry file
 // ------------------------------------------------------------------------------------------------
 
-const goaldIMPORT = "g \"github.com/aldesgroup/goald\""
+const goaldIMPORT = "g \"github.com/aldesgroup/goald/v2\""
 const registryFileTemplate1 = `// Generated file, do not edit!
 package %s
 `

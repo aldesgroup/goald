@@ -10,9 +10,9 @@ import (
 	"sync"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/dbconn"
-	"github.com/aldesgroup/goald/features/reflection"
-	"github.com/aldesgroup/goald/features/utils"
+	"github.com/aldesgroup/goald/v2/features/dbconn"
+	"github.com/aldesgroup/goald/v2/features/reflection"
+	"github.com/aldesgroup/goald/v2/features/utils"
 )
 
 // ------------------------------------------------------------------------------------------------
@@ -192,7 +192,7 @@ func getDbAdapter(dbType dbconn.DatabaseType) iDBAdapter {
 	dbAdapter := dbAdapterRegistry.dbAdapters[dbType]
 	if dbAdapter == nil {
 		panic(fmt.Sprintf("No DB adapter found for database type '%s'. "+
-			"You should add this import: _ \"github.com/aldesgroup/goald/features/dbconn/%s\"",
+			"You should add this import: _ \"github.com/aldesgroup/goald/v2/features/dbconn/%s\"",
 			dbType, getPackageForDbServerType(dbType)))
 	}
 

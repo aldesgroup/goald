@@ -12,10 +12,10 @@ import (
 	"time"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald"
-	g "github.com/aldesgroup/goald"
-	"github.com/aldesgroup/goald/features/iot"
-	"github.com/aldesgroup/goald/features/logging"
+	"github.com/aldesgroup/goald/v2"
+	g "github.com/aldesgroup/goald/v2"
+	"github.com/aldesgroup/goald/v2/features/iot"
+	"github.com/aldesgroup/goald/v2/features/logging"
 )
 
 // ----------------------------------------------------------------------------

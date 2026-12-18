@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/aldesgroup/goald/features/reflection"
+	"github.com/aldesgroup/goald/v2/features/reflection"
 )
 
 // building the checks ensuring that a required relationship (SetRequiredInDb) is properly set on

@@ -5,7 +5,7 @@ import (
 	"sync"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/dbconn"
+	"github.com/aldesgroup/goald/v2/features/dbconn"
 )
 
 // ------------------------------------------------------------------------------------------------

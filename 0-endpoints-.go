@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/hstatus"
-	"github.com/aldesgroup/goald/features/reflection"
-	"github.com/aldesgroup/goald/features/utils"
+	"github.com/aldesgroup/goald/v2/features/hstatus"
+	"github.com/aldesgroup/goald/v2/features/reflection"
+	"github.com/aldesgroup/goald/v2/features/utils"
 )
 
 // ------------------------------------------------------------------------------------------------

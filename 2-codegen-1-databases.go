@@ -9,7 +9,7 @@ import (
 	"time"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/dbconn"
+	"github.com/aldesgroup/goald/v2/features/dbconn"
 )
 
 const dbFILExINIT = `// Generated file, do not edit!
@@ -17,7 +17,7 @@ const dbFILExINIT = `// Generated file, do not edit!
 import (
 	"sync"
 
-	g "github.com/aldesgroup/goald"$$otherImports$$
+	g "github.com/aldesgroup/goald/v2"$$otherImports$$
 )
 
 `
@@ -66,7 +66,7 @@ func (thisServer *server) generateDatabasesList(srcdir string) {
 	// adding the necessary imports for the DB packages used
 	otherImports := ""
 	for _, dbPackage := range core.GetSortedKeys(otherImportsMap) {
-		otherImports += fmt.Sprintf("\n\t_ \"github.com/aldesgroup/goald/features/dbconn/%s\"", dbPackage)
+		otherImports += fmt.Sprintf("\n\t_ \"github.com/aldesgroup/goald/v2/features/dbconn/%s\"", dbPackage)
 	}
 	content = strings.ReplaceAll(content, "$$otherImports$$", otherImports)
 
@@ -89,7 +89,7 @@ const dbTypeINDEXxSCHEMAS = `
 import (
 	"sync"
 
-	"github.com/aldesgroup/goald"
+	"github.com/aldesgroup/goald/v2"
 )
 
 // The actual names of the DB schemas, resolved once and shared by all the DAOs of this package.

@@ -4,7 +4,7 @@ package model
 import (
 	"sync"
 
-	g "github.com/aldesgroup/goald"
+	g "github.com/aldesgroup/goald/v2"
 )
 
 // static, reflect-free access to the definition of the DeviceBootstrapRequest model

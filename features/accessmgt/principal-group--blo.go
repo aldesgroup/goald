@@ -1,6 +1,6 @@
 package accessmgt
 
-import "github.com/aldesgroup/goald"
+import "github.com/aldesgroup/goald/v2"
 
 // type check
 var _ goald.IPrincipalGroup = (*PrincipalGroup)(nil)

@@ -13,7 +13,7 @@ import (
 	"time"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald/features/hstatus"
+	"github.com/aldesgroup/goald/v2/features/hstatus"
 	r "github.com/julienschmidt/httprouter"
 )
 

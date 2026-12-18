@@ -9,8 +9,8 @@ import (
 	"sync"
 
 	core "github.com/aldesgroup/corego"
-	"github.com/aldesgroup/goald"
-	g "github.com/aldesgroup/goald"
+	"github.com/aldesgroup/goald/v2"
+	g "github.com/aldesgroup/goald/v2"
 )
 
 // ------------------------------------------------------------------------------------------------

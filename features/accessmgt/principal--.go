@@ -1,10 +1,10 @@
 package accessmgt
 
 import (
-	"github.com/aldesgroup/goald"
-	"github.com/aldesgroup/goald/_include/accessmgt/model"
-	"github.com/aldesgroup/goald/features/auth"
-	"github.com/aldesgroup/goald/features/utils"
+	"github.com/aldesgroup/goald/v2"
+	"github.com/aldesgroup/goald/v2/_include/accessmgt/model"
+	"github.com/aldesgroup/goald/v2/features/auth"
+	"github.com/aldesgroup/goald/v2/features/utils"
 )
 
 type Principal struct {
